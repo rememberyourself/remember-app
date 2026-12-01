@@ -1,5 +1,6 @@
 import { useState, useEffect, createContext, useContext } from 'react';
 import { supabase } from '../utils/supabase';
+import { clearMediaUrlCache } from '../utils/mediaUrl';
 
 const AuthContext = createContext(null);
 
@@ -76,6 +77,8 @@ export function AuthProvider({ children }) {
 
   const logout = async () => {
     await supabase.auth.signOut();
+    // Signed media URLs would still work until they expire — drop them.
+    clearMediaUrlCache();
     setUser(null);
   };
 

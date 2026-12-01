@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
-import { getResources, mediaUrl } from '../utils/api';
+import { getResources } from '../utils/api';
+import { useMediaUrls } from '../utils/mediaUrl';
 import AudioPlayer from '../components/AudioPlayer';
 import NavBar from '../components/NavBar';
 import Footer from '../components/Footer';
@@ -9,6 +10,8 @@ export default function Toolbox() {
   const { user } = useAuth();
   const [resources, setResources] = useState([]);
   const [loading, setLoading] = useState(true);
+  // One batched request for every resource in the list.
+  const mediaUrl = useMediaUrls(resources.map(r => r.filePath));
 
   useEffect(() => {
     getResources(user.id)
@@ -64,7 +67,7 @@ export default function Toolbox() {
                   </div>
                 </div>
 
-                {r.type === 'pdf' && (
+                {r.type === 'pdf' && mediaUrl(r.filePath) && (
                   <a
                     href={mediaUrl(r.filePath)}
                     target="_blank"
@@ -74,7 +77,7 @@ export default function Toolbox() {
                     <img src="/icons/pdf-icon.png" alt="" className="w-4 h-4" /> Open PDF
                   </a>
                 )}
-                {r.type === 'video' && (
+                {r.type === 'video' && mediaUrl(r.filePath) && (
                   <video
                     src={mediaUrl(r.filePath) + '#t=0.001'}
                     controls
@@ -82,7 +85,7 @@ export default function Toolbox() {
                     className="w-full rounded-lg mt-3"
                   />
                 )}
-                {r.type === 'image' && (
+                {r.type === 'image' && mediaUrl(r.filePath) && (
                   <img
                     src={mediaUrl(r.filePath)}
                     alt={r.title}
@@ -91,7 +94,7 @@ export default function Toolbox() {
                   />
                 )}
                 {r.type === 'audio' && (
-                  <AudioPlayer src={mediaUrl(r.filePath)} className="mt-3" />
+                  <AudioPlayer mediaKey={r.filePath} className="mt-3" />
                 )}
               </div>
             ))}

@@ -1,4 +1,4 @@
-import { supabase, getPublicUrl } from './supabase';
+import { supabase } from './supabase';
 import { authFetch } from './authFetch';
 
 // ===== AUTH =====
@@ -639,14 +639,8 @@ export async function deleteResource(clientId, resourceId) {
 }
 
 // ===== MEDIA URL =====
-
-export function avatarUrl(avatarPath) {
-  return getPublicUrl(avatarPath);
-}
-
-export function mediaUrl(mediaPath) {
-  return getPublicUrl(mediaPath);
-}
+// Deliberately absent: media URLs come from utils/mediaUrl.js (signed,
+// short-lived, authorised server-side). Never build one from a key here.
 
 // ===== HELPERS =====
 

@@ -119,6 +119,7 @@ const EXPECTED = {
   'delete-media.mjs': 'requireCoach',
   'send-push.mjs': 'requireCoach',
   'presign-upload.mjs': 'requireAuth',
+  'media-url.mjs': 'requireAuth',
   'push-subscribe.mjs': 'requireAuth',
   'process-checkin-background.mjs': 'requireAuth',
   'process-reply.mjs': 'requireAuth',

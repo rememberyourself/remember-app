@@ -1,4 +1,4 @@
-const CACHE_NAME = 'remember-v17';
+const CACHE_NAME = 'remember-v18';
 const ASSETS = ['/', '/index.html'];
 
 self.addEventListener('install', (event) => {
@@ -17,10 +17,20 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
+// Signed media URLs must never be cached: they expire, and a cached copy
+// would outlive the signature that authorised it.
+function isSignedMedia(url) {
+  return url.includes('r2.cloudflarestorage.com')
+    || url.includes('.r2.dev')
+    || url.includes('X-Amz-Signature')
+    || url.includes('X-Amz-Credential');
+}
+
 // Network-first strategy: always try fresh, fall back to cache
 self.addEventListener('fetch', (event) => {
-  // Skip API calls and Supabase requests
+  // Skip API calls, Supabase requests and signed media
   if (event.request.url.includes('/api/') || event.request.url.includes('supabase')) return;
+  if (isSignedMedia(event.request.url)) return;
   event.respondWith(
     fetch(event.request)
       .then(response => {

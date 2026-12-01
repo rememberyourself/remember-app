@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { useMediaUrl } from '../utils/mediaUrl';
 
 /**
  * VideoPlayer — Native thumbnail + streaming playback.
@@ -7,7 +8,11 @@ import { useState, useRef, useEffect } from 'react';
  * to show the first frame as a thumbnail. No canvas needed (avoids CORS issues).
  * On play: streams directly from R2 (supports range requests).
  */
-export default function VideoPlayer({ src, className = '', onEnded, ...props }) {
+export default function VideoPlayer({ mediaKey, src, className = '', onEnded, ...props }) {
+  // Preferred use: pass the stored object key via mediaKey; the signed URL is
+  // fetched here. A ready-made src still works for anything already resolved.
+  const signed = useMediaUrl(mediaKey);
+  const source = mediaKey ? signed : (src || '');
   const videoRef = useRef(null);
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState(false);
@@ -18,10 +23,10 @@ export default function VideoPlayer({ src, className = '', onEnded, ...props }) 
     setPlaying(false);
     setError(false);
     setThumbnailLoaded(false);
-  }, [src]);
+  }, [source]);
 
   // Thumbnail URL: original source with #t=0.001 for first frame
-  const thumbnailSrc = src ? src.split('#')[0] + '#t=0.001' : '';
+  const thumbnailSrc = source ? source.split('#')[0] + '#t=0.001' : '';
 
   const handlePlay = () => {
     setPlaying(true);
@@ -37,6 +42,16 @@ export default function VideoPlayer({ src, className = '', onEnded, ...props }) 
       <div className={`relative rounded-lg overflow-hidden bg-forest-800 ${className}`}>
         <div className="w-full aspect-video flex items-center justify-center">
           <span className="text-red-400/80 text-xs">Failed to load video</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!source) {
+    return (
+      <div className={`relative rounded-lg overflow-hidden bg-forest-800 ${className}`}>
+        <div className="w-full aspect-video flex items-center justify-center">
+          <span className="animate-pulse text-earth-600 text-xs">Loading video...</span>
         </div>
       </div>
     );
@@ -78,7 +93,7 @@ export default function VideoPlayer({ src, className = '', onEnded, ...props }) 
     <div className={`relative rounded-lg overflow-hidden bg-forest-800 ${className}`}>
       <video
         ref={videoRef}
-        src={src}
+        src={source}
         controls
         playsInline
         preload="auto"

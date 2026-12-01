@@ -1,19 +1,13 @@
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import crypto from 'crypto';
 import { requireAuth } from './_lib/auth.mjs';
+import { signedWriteUrl } from './_lib/r2.mjs';
 
-const s3 = new S3Client({
-  region: 'auto',
-  endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
-  credentials: {
-    accessKeyId: process.env.R2_ACCESS_KEY_ID,
-    secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
-  },
-});
-
-const BUCKET = process.env.R2_BUCKET_NAME || 'remember-uploads';
-const PUBLIC_URL = process.env.R2_PUBLIC_URL; // e.g. https://pub-xxx.r2.dev
+// Only media the app itself produces. Anything else has no business in the
+// bucket, and a stray extension would end up in someone's <img src>.
+const ALLOWED_EXTENSIONS = new Set([
+  'webm', 'mp4', 'mov', 'm4a', 'mp3', 'ogg', 'wav', 'aac',
+  'jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'pdf',
+]);
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -31,24 +25,21 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'extension and contentType required' });
     }
 
-    const filename = `${crypto.randomUUID()}.${extension}`;
+    const ext = String(extension).toLowerCase().replace(/^\./, '');
+    if (!ALLOWED_EXTENSIONS.has(ext)) {
+      return res.status(400).json({ error: 'unsupported file type' });
+    }
+    if (!/^[\w.+-]+\/[\w.+-]+$/.test(String(contentType))) {
+      return res.status(400).json({ error: 'invalid contentType' });
+    }
 
-    const command = new PutObjectCommand({
-      Bucket: BUCKET,
-      Key: filename,
-      ContentType: contentType,
-    });
+    const filename = `${crypto.randomUUID()}.${ext}`;
 
-    // Presigned URL valid for 10 minutes
-    const presignedUrl = await getSignedUrl(s3, command, { expiresIn: 600 });
+    // Presigned PUT, valid for 10 minutes. Reading the object later needs a
+    // separate signed URL from /api/media-url — the bucket is not public.
+    const presignedUrl = await signedWriteUrl(filename, String(contentType), 600);
 
-    const publicUrl = `${PUBLIC_URL}/${filename}`;
-
-    return res.status(200).json({
-      presignedUrl,
-      publicUrl,
-      filename,
-    });
+    return res.status(200).json({ presignedUrl, filename });
   } catch (error) {
     console.error('Presign error:', error);
     return res.status(500).json({ error: 'Failed to generate presigned URL' });

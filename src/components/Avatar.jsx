@@ -1,4 +1,4 @@
-import { avatarUrl } from '../utils/api';
+import { useMediaUrl } from '../utils/mediaUrl';
 
 const SIZES = {
   sm: 'w-8 h-8 text-xs',
@@ -9,7 +9,8 @@ const SIZES = {
 
 export default function Avatar({ name, avatar, size = 'lg', className = '' }) {
   const sizeClass = SIZES[size] || SIZES.lg;
-  const url = avatarUrl(avatar);
+  // Avatars sit in the private bucket too — resolved to a signed URL.
+  const url = useMediaUrl(avatar);
 
   if (url) {
     return (

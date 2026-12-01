@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getClientDetail, submitCoachResponse, submitReply, getResources, uploadResource, deleteResource, uploadWithProgress, mediaUrl as getMediaUrl, triggerAIAnalysis, triggerConversationAnalysis, markCoachCheckinsSeen } from '../utils/api';
+import { getClientDetail, submitCoachResponse, submitReply, getResources, uploadResource, deleteResource, uploadWithProgress, triggerAIAnalysis, triggerConversationAnalysis, markCoachCheckinsSeen } from '../utils/api';
+import { useMediaUrls } from '../utils/mediaUrl';
 import VideoPlayer from '../components/VideoPlayer';
 import { uploadMediaDirect } from '../utils/uploadMedia';
 import NavBar from '../components/NavBar';
@@ -57,10 +58,6 @@ const DEFAULT_PRACTICES = [
   { key: 'exercise', icon: '/icons/exercise.png', label: 'Exercise' },
   { key: 'nature', icon: '/icons/nature.png', label: 'Nature' },
 ];
-
-function mediaUrl(mediaPath) {
-  return getMediaUrl(mediaPath);
-}
 
 // ===== Coach Response Form Component =====
 function CoachResponseForm({ checkinId, onSubmitted, onCancel }) {
@@ -314,10 +311,10 @@ function ThreadMessageCoach({ msg }) {
       </div>
       {msg.text && <p className="text-earth-200 text-sm leading-relaxed">"{msg.text}"</p>}
       {msg.mediaPath && msg.type === 'video' && (
-        <VideoPlayer src={mediaUrl(msg.mediaPath) + "#t=0.001"} className="mt-2" />
+        <VideoPlayer mediaKey={msg.mediaPath} className="mt-2" />
       )}
       {msg.mediaPath && msg.type === 'audio' && (
-        <AudioPlayer src={mediaUrl(msg.mediaPath) + "#t=0.001"} className="mt-2" />
+        <AudioPlayer mediaKey={msg.mediaPath} className="mt-2" />
       )}
     </div>
   );
@@ -813,6 +810,8 @@ function ResourcesTab({ clientId }) {
   const [description, setDescription] = useState('');
   const [file, setFile] = useState(null);
   const [uploading, setUploading] = useState(false);
+  // One batched request for every resource in the list.
+  const mediaUrl = useMediaUrls(resources.map(r => r.filePath));
 
   const loadResources = () => {
     getResources(clientId).then(setResources).catch(() => {});
@@ -907,17 +906,17 @@ function ResourcesTab({ clientId }) {
                 </svg>
               </button>
             </div>
-            {r.type === 'video' && (
+            {r.type === 'video' && mediaUrl(r.filePath) && (
               <video src={mediaUrl(r.filePath) + "#t=0.001"} controls preload="auto" className="w-full rounded-lg mt-3" />
             )}
-            {r.type === 'pdf' && (
-              <a href={mediaUrl(r.filePath) + "#t=0.001"} target="_blank" rel="noopener noreferrer"
+            {r.type === 'pdf' && mediaUrl(r.filePath) && (
+              <a href={mediaUrl(r.filePath)} target="_blank" rel="noopener noreferrer"
                 className="mt-3 flex items-center justify-center gap-2 w-full py-2 bg-forest-700/60 hover:bg-forest-700 text-earth-300 rounded-lg text-sm transition-colors">
                 <img src="/icons/pdf-icon.png" alt="" className="w-5 h-5" /> Open PDF
               </a>
             )}
-            {r.type === 'image' && (
-              <img src={mediaUrl(r.filePath) + "#t=0.001"} alt={r.title} className="w-full rounded-lg mt-3 cursor-pointer hover:opacity-90 transition-opacity"
+            {r.type === 'image' && mediaUrl(r.filePath) && (
+              <img src={mediaUrl(r.filePath)} alt={r.title} className="w-full rounded-lg mt-3 cursor-pointer hover:opacity-90 transition-opacity"
                 onClick={() => window.open(mediaUrl(r.filePath), '_blank')} />
             )}
           </div>
@@ -1177,10 +1176,10 @@ export default function ClientDetail() {
                   </div>
                   {c.textNote && <p className="text-earth-400 text-sm mt-2 italic">"{c.textNote}"</p>}
                   {c.mediaPath && c.mediaType === 'video' && (
-                    <VideoPlayer src={mediaUrl(c.mediaPath) + "#t=0.001"} className="mt-3" />
+                    <VideoPlayer mediaKey={c.mediaPath} className="mt-3" />
                   )}
                   {c.mediaPath && c.mediaType === 'audio' && (
-                    <AudioPlayer src={mediaUrl(c.mediaPath) + "#t=0.001"} className="mt-3" />
+                    <AudioPlayer mediaKey={c.mediaPath} className="mt-3" />
                   )}
 
                   {/* Expanded section: AI Analysis + Coach Response */}
@@ -1232,7 +1231,7 @@ export default function ClientDetail() {
           <div className="space-y-4 animate-fade-in">
             {client.checkins?.filter(c => c.mediaType === 'video' && c.mediaPath).map((c, i) => (
               <div key={i} className="bg-forest-800 rounded-xl overflow-hidden border border-forest-700/50">
-                <VideoPlayer src={mediaUrl(c.mediaPath) + "#t=0.001"} />
+                <VideoPlayer mediaKey={c.mediaPath} />
                 <div className="p-3">
                   <span className="text-earth-400 text-sm">{formatDate(c.date, c.createdAt)}</span>
                 </div>
@@ -1241,7 +1240,7 @@ export default function ClientDetail() {
             {client.checkins?.filter(c => c.mediaType === 'audio' && c.mediaPath).map((c, i) => (
               <div key={`audio-${i}`} className="bg-forest-800 rounded-xl p-4 border border-forest-700/50">
                 <span className="text-earth-400 text-sm block mb-2"><img src="/icons/voice.png" alt="" className="w-5 h-5 inline mr-1" />{formatDate(c.date, c.createdAt)}</span>
-                <AudioPlayer src={mediaUrl(c.mediaPath) + "#t=0.001"} />
+                <AudioPlayer mediaKey={c.mediaPath} />
               </div>
             ))}
             {!client.checkins?.some(c => (c.mediaType === 'video' || c.mediaType === 'audio') && c.mediaPath) && (

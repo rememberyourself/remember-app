@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '../hooks/useAuth';
-import { getCheckins, submitReply, uploadWithProgress, markSeen, mediaUrl } from '../utils/api';
+import { getCheckins, submitReply, uploadWithProgress, markSeen } from '../utils/api';
 import { uploadMediaDirect } from '../utils/uploadMedia';
 import NavBar from '../components/NavBar';
 import VideoPlayer from '../components/VideoPlayer';
@@ -230,10 +230,10 @@ function ThreadMessage({ msg, isCoach }) {
       </div>
       {msg.text && <p className="text-earth-200 text-sm leading-relaxed">"{msg.text}"</p>}
       {msg.mediaPath && msg.type === 'video' && (
-        <VideoPlayer src={mediaUrl(msg.mediaPath) + "#t=0.001"} className="mt-2" />
+        <VideoPlayer mediaKey={msg.mediaPath} className="mt-2" />
       )}
       {msg.mediaPath && msg.type === 'audio' && (
-        <AudioPlayer src={mediaUrl(msg.mediaPath) + "#t=0.001"} className="mt-2" />
+        <AudioPlayer mediaKey={msg.mediaPath} className="mt-2" />
       )}
     </div>
   );
@@ -374,10 +374,10 @@ export default function CheckInHistory() {
                   <p className="text-earth-400 text-sm mt-2 italic">"{c.textNote}"</p>
                 )}
                 {c.mediaPath && c.mediaType === 'video' && (
-                  <VideoPlayer src={mediaUrl(c.mediaPath) + "#t=0.001"} className="mt-3" />
+                  <VideoPlayer mediaKey={c.mediaPath} className="mt-3" />
                 )}
                 {c.mediaPath && c.mediaType === 'audio' && (
-                  <AudioPlayer src={mediaUrl(c.mediaPath) + "#t=0.001"} className="mt-3" />
+                  <AudioPlayer mediaKey={c.mediaPath} className="mt-3" />
                 )}
                 {/* Conversation Thread */}
                 {c.coachResponse && (

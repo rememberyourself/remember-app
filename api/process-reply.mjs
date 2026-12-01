@@ -1,5 +1,6 @@
 import { sendPushToUser } from './_lib/push.mjs';
 import { getAdmin, requireAuth, ownsCheckin } from './_lib/auth.mjs';
+import { fetchMedia } from './_lib/r2.mjs';
 
 const supabase = getAdmin();
 
@@ -142,16 +143,7 @@ export default async function handler(req, res) {
     if (!originalTranscript && (checkin.media_type === 'video' || checkin.media_type === 'audio') && checkin.media_path) {
       console.log(`📝 Original check-in has ${checkin.media_type} but no transcript, transcribing...`);
       try {
-        let buf;
-        const r2PublicUrl = process.env.R2_PUBLIC_URL;
-        if (r2PublicUrl && !checkin.media_path.startsWith('http')) {
-          const mediaFileUrl = `${r2PublicUrl}/${checkin.media_path}`;
-          const dlRes = await fetch(mediaFileUrl);
-          if (dlRes.ok) buf = Buffer.from(await dlRes.arrayBuffer());
-        } else {
-          const { data: fileData } = await supabase.storage.from('uploads').download(checkin.media_path);
-          if (fileData) buf = Buffer.from(await fileData.arrayBuffer());
-        }
+        const buf = await fetchMedia(checkin.media_path);
         if (buf) {
           originalTranscript = await transcribeMedia(buf, checkin.media_path.split('.').pop() || 'webm');
           console.log(`✅ Original check-in transcribed (${originalTranscript.length} chars)`);
@@ -176,16 +168,7 @@ export default async function handler(req, res) {
 
       if ((reply.type === 'video' || reply.type === 'audio') && reply.media_path && !text) {
         try {
-          let buf;
-          const r2PublicUrl = process.env.R2_PUBLIC_URL;
-          if (r2PublicUrl && !reply.media_path.startsWith('http')) {
-            const mediaUrl = `${r2PublicUrl}/${reply.media_path}`;
-            const dlRes = await fetch(mediaUrl);
-            if (dlRes.ok) buf = Buffer.from(await dlRes.arrayBuffer());
-          } else {
-            const { data: fileData } = await supabase.storage.from('uploads').download(reply.media_path);
-            if (fileData) buf = Buffer.from(await fileData.arrayBuffer());
-          }
+          const buf = await fetchMedia(reply.media_path);
           if (buf) {
             text = await transcribeMedia(buf, reply.media_path.split('.').pop() || 'webm');
           }

@@ -1,16 +1,5 @@
-import { S3Client, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { requireCoach } from './_lib/auth.mjs';
-
-const s3 = new S3Client({
-  region: 'auto',
-  endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
-  credentials: {
-    accessKeyId: process.env.R2_ACCESS_KEY_ID,
-    secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
-  },
-});
-
-const BUCKET = process.env.R2_BUCKET_NAME || 'remember-uploads';
+import { deleteObject, mediaKey } from './_lib/r2.mjs';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -22,16 +11,12 @@ export default async function handler(req, res) {
   if (!ctx) return;
 
   try {
-    const { filename } = req.body || {};
-
-    if (!filename) {
+    const key = mediaKey(req.body?.filename);
+    if (!key) {
       return res.status(400).json({ error: 'filename required' });
     }
 
-    await s3.send(new DeleteObjectCommand({
-      Bucket: BUCKET,
-      Key: filename,
-    }));
+    await deleteObject(key);
 
     return res.status(200).json({ ok: true });
   } catch (error) {

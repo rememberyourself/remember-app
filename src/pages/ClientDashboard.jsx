@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { getCheckins, getProfile, getLatestCoachResponse, submitReply, uploadWithProgress, mediaUrl, markResponsesSeen } from '../utils/api';
+import { getCheckins, getProfile, getLatestCoachResponse, submitReply, uploadWithProgress, markResponsesSeen } from '../utils/api';
 import VideoPlayer from '../components/VideoPlayer';
 import { uploadMediaDirect } from '../utils/uploadMedia';
 import NavBar from '../components/NavBar';
@@ -362,7 +362,7 @@ export default function ClientDashboard() {
                 )}
                 {latestResponse.coachResponse.mediaPath && latestResponse.coachResponse.type === 'video' && (
                   <VideoPlayer 
-                    src={mediaUrl(latestResponse.coachResponse.mediaPath) + "#t=0.001"} 
+                    mediaKey={latestResponse.coachResponse.mediaPath} 
                     className="mt-2"
                     onEnded={() => {
                       console.log('[ClientDashboard] Video ended, marking responses as seen');
@@ -371,7 +371,7 @@ export default function ClientDashboard() {
                   />
                 )}
                 {latestResponse.coachResponse.mediaPath && latestResponse.coachResponse.type === 'audio' && (
-                  <AudioPlayer src={mediaUrl(latestResponse.coachResponse.mediaPath)} className="mt-2" />
+                  <AudioPlayer mediaKey={latestResponse.coachResponse.mediaPath} className="mt-2" />
                 )}
               </div>
 
@@ -427,12 +427,12 @@ export default function ClientDashboard() {
                     )}
                     {latestResponse.coachResponse.mediaPath && latestResponse.coachResponse.type === 'video' && (
                       <VideoPlayer
-                        src={mediaUrl(latestResponse.coachResponse.mediaPath) + "#t=0.001"}
+                        mediaKey={latestResponse.coachResponse.mediaPath}
                         className="mt-2"
                       />
                     )}
                     {latestResponse.coachResponse.mediaPath && latestResponse.coachResponse.type === 'audio' && (
-                      <AudioPlayer src={mediaUrl(latestResponse.coachResponse.mediaPath)} className="mt-2" />
+                      <AudioPlayer mediaKey={latestResponse.coachResponse.mediaPath} className="mt-2" />
                     )}
                   </div>
                   {showReply ? (
@@ -530,7 +530,7 @@ export default function ClientDashboard() {
                 )}
                 {lastCheckin.coachResponse.mediaPath && lastCheckin.coachResponse.type === 'video' && (
                   <VideoPlayer 
-                    src={mediaUrl(lastCheckin.coachResponse.mediaPath) + "#t=0.001"} 
+                    mediaKey={lastCheckin.coachResponse.mediaPath} 
                     className="mt-2"
                     onEnded={() => {
                       console.log('[ClientDashboard] Last checkin video ended, marking responses as seen');
@@ -539,7 +539,7 @@ export default function ClientDashboard() {
                   />
                 )}
                 {lastCheckin.coachResponse.mediaPath && lastCheckin.coachResponse.type === 'audio' && (
-                  <AudioPlayer src={mediaUrl(lastCheckin.coachResponse.mediaPath)} className="mt-2" />
+                  <AudioPlayer mediaKey={lastCheckin.coachResponse.mediaPath} className="mt-2" />
                 )}
               </div>
             )}

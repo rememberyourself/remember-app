@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
+import { useMediaUrl } from '../utils/mediaUrl';
 
 function formatTime(sec) {
   if (!sec || !isFinite(sec)) return '0:00';
@@ -7,7 +8,11 @@ function formatTime(sec) {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
-export default function AudioPlayer({ src, className = '' }) {
+export default function AudioPlayer({ mediaKey, src, className = '' }) {
+  // Same as VideoPlayer: mediaKey is the stored object key, resolved to a
+  // short-lived signed URL here.
+  const signed = useMediaUrl(mediaKey);
+  const source = mediaKey ? signed : (src || '');
   const audioRef = useRef(null);
   const progressRef = useRef(null);
   const [playing, setPlaying] = useState(false);
@@ -20,7 +25,7 @@ export default function AudioPlayer({ src, className = '' }) {
     setPlaying(false);
     setCurrentTime(0);
     setDuration(0);
-  }, [src]);
+  }, [source]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -47,7 +52,7 @@ export default function AudioPlayer({ src, className = '' }) {
       audio.removeEventListener('timeupdate', onTime);
       audio.removeEventListener('ended', onEnded);
     };
-  }, [dragging, src]);
+  }, [dragging, source]);
 
   const togglePlay = useCallback(() => {
     const audio = audioRef.current;
@@ -88,7 +93,7 @@ export default function AudioPlayer({ src, className = '' }) {
 
   return (
     <div className={`bg-forest-800/80 backdrop-blur-sm rounded-xl px-4 py-3 flex items-center gap-3 ${className}`}>
-      <audio ref={audioRef} src={src} preload="metadata" />
+      <audio ref={audioRef} src={source || undefined} preload="metadata" />
 
       {/* Play/Pause button */}
       <button
