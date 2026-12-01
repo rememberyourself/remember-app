@@ -1,10 +1,7 @@
-import { createClient } from '@supabase/supabase-js';
 import { sendPushToUser } from './_lib/push.mjs';
+import { getAdmin, requireAuth, ownsCheckin } from './_lib/auth.mjs';
 
-const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_KEY
-);
+const supabase = getAdmin();
 
 const CONVERSATION_ANALYSIS_PROMPT = `You are an experienced men's work coach analyzing a coaching conversation thread. This includes the original check-in and follow-up replies between coach and client.
 
@@ -40,9 +37,23 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
+  const ctx = await requireAuth(req, res);
+  if (!ctx) return;
+
   const { checkinId, replyFrom, replyType, replyText, reAnalyze } = req.body || {};
   if (!checkinId) {
     return res.status(400).json({ error: 'checkinId required' });
+  }
+
+  // Clients: only their own thread, only as themselves, and no re-analysis
+  // (re-analysis is a paid call and belongs to the coach).
+  if (ctx.user.role !== 'coach') {
+    if (reAnalyze || replyFrom === 'coach') {
+      return res.status(403).json({ error: 'Coach role required' });
+    }
+    if (!(await ownsCheckin(supabase, ctx.user.id, checkinId))) {
+      return res.status(403).json({ error: 'Not your check-in' });
+    }
   }
 
   try {

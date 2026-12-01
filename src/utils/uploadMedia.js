@@ -1,3 +1,5 @@
+import { authFetch } from './authFetch';
+
 /**
  * Upload media to Cloudflare R2 via presigned URL.
  * 
@@ -25,10 +27,9 @@ export async function uploadMediaDirect(file, extension = 'webm', onProgress) {
   // Step 1: Get presigned URL from our API
   if (onProgress) onProgress(5);
   
-  const presignRes = await fetch('/api/presign-upload', {
+  const presignRes = await authFetch('/api/presign-upload', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ extension, contentType }),
+    body: { extension, contentType },
   });
 
   if (!presignRes.ok) {

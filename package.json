@@ -10,7 +10,8 @@
     "build": "vite build",
     "start": "node server/index.js",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test scripts/test-badge-logic.mjs scripts/test-api-auth.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.995.0",

@@ -1,6 +1,7 @@
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import crypto from 'crypto';
+import { requireAuth } from './_lib/auth.mjs';
 
 const s3 = new S3Client({
   region: 'auto',
@@ -19,8 +20,12 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
+  // Hands out write access to the media bucket — signed-in users only.
+  const ctx = await requireAuth(req, res);
+  if (!ctx) return;
+
   try {
-    const { extension, contentType } = req.body;
+    const { extension, contentType } = req.body || {};
 
     if (!extension || !contentType) {
       return res.status(400).json({ error: 'extension and contentType required' });

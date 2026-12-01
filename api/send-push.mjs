@@ -1,15 +1,15 @@
-import { createClient } from '@supabase/supabase-js';
 import { sendPushToUser } from './_lib/push.mjs';
-
-const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_KEY
-);
+import { requireCoach } from './_lib/auth.mjs';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).send('Method not allowed');
   }
+
+  // Free-text notifications to any user — coach only.
+  const ctx = await requireCoach(req, res);
+  if (!ctx) return;
+  const supabase = ctx.admin;
 
   const { userId, title, body, url } = req.body || {};
   if (!userId) {

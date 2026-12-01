@@ -1,4 +1,4 @@
-const CACHE_NAME = 'remember-v16';
+const CACHE_NAME = 'remember-v17';
 const ASSETS = ['/', '/index.html'];
 
 self.addEventListener('install', (event) => {

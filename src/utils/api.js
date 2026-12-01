@@ -1,4 +1,5 @@
 import { supabase, getPublicUrl } from './supabase';
+import { authFetch } from './authFetch';
 
 // ===== AUTH =====
 
@@ -80,10 +81,9 @@ export async function createCheckin({ userId, date, ratings, practices, mediaTyp
 
   // AI analysis is triggered manually by coach via button
   // But we still need to send notifications (Telegram + Coach Push)
-  fetch('/api/process-checkin-background', {
+  authFetch('/api/process-checkin-background', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ checkinId: checkin.id, notifyOnly: true }),
+    body: { checkinId: checkin.id, notifyOnly: true },
   }).catch(() => {});
 
   return checkin;
@@ -189,10 +189,9 @@ export async function getClientDetail(userId) {
 
 export async function createInvite(name) {
   // This needs server-side (service role key) to create auth user
-  const res = await fetch('/api/invite', {
+  const res = await authFetch('/api/invite', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name }),
+    body: { name },
   });
   if (!res.ok) throw new Error('Failed to create invite');
   return res.json();
@@ -200,14 +199,13 @@ export async function createInvite(name) {
 
 export async function updateClient(clientId, data) {
   // Use serverless function to update both users table AND auth credentials
-  const res = await fetch('/api/update-client', {
+  const res = await authFetch('/api/update-client', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+    body: {
       clientId,
       name: data.name,
       code: data.code,
-    }),
+    },
   });
   const result = await res.json();
   if (!res.ok) throw new Error(result.error || 'Failed to update client');
@@ -246,10 +244,9 @@ export async function uploadAvatar(userId, file) {
   const ext = file.name?.split('.').pop() || 'jpg';
   const contentType = file.type || 'image/jpeg';
 
-  const presignRes = await fetch('/api/presign-upload', {
+  const presignRes = await authFetch('/api/presign-upload', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ extension: ext, contentType }),
+    body: { extension: ext, contentType },
   });
   if (!presignRes.ok) throw new Error('Failed to get upload URL');
   const { presignedUrl, filename } = await presignRes.json();
@@ -344,15 +341,14 @@ export async function submitCoachResponse(checkinId, { type, text, mediaPath }) 
 
   // Notify the client. This was missing entirely — the first (and most common)
   // coach response never triggered a push, only thread replies did.
-  fetch('/api/send-push', {
+  authFetch('/api/send-push', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+    body: {
       userId: checkin.userId,
       title: 'New message from your coach',
       body: text?.substring(0, 100) || 'Your coach sent you a response',
       url: '/dashboard',
-    }),
+    },
   }).catch(() => {});
 
   // Update badge after coach responds
@@ -387,10 +383,9 @@ export async function submitReply(checkinId, { from, type, text, mediaPath }) {
   if (insertError) throw new Error(insertError.message);
 
   // Fire-and-forget: trigger async processing
-  fetch('/api/process-reply', {
+  authFetch('/api/process-reply', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ checkinId, replyFrom: from, replyType: type, replyText: text }),
+    body: { checkinId, replyFrom: from, replyType: type, replyText: text },
   }).catch(() => {});
 
   // Return updated checkin with all replies
@@ -513,29 +508,26 @@ export async function markCoachCheckinsSeen() {
 // ===== PUSH NOTIFICATIONS =====
 
 export async function subscribeToPush(userId, subscription) {
-  await fetch('/api/push-subscribe', {
+  await authFetch('/api/push-subscribe', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ userId, subscription }),
+    body: { userId, subscription },
   });
 }
 
 // ===== AI ANALYSIS (Manual Trigger) =====
 
 export async function triggerAIAnalysis(checkinId) {
-  const response = await fetch('/api/process-checkin-background', {
+  const response = await authFetch('/api/process-checkin-background', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ checkinId }),
+    body: { checkinId },
   });
   return response.ok;
 }
 
 export async function triggerConversationAnalysis(checkinId) {
-  const response = await fetch('/api/process-reply', {
+  const response = await authFetch('/api/process-reply', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ checkinId, reAnalyze: true }),
+    body: { checkinId, reAnalyze: true },
   });
   return response.ok;
 }
@@ -545,10 +537,9 @@ export async function triggerConversationAnalysis(checkinId) {
 export async function submitAnalysis(checkinId, analysis) {
   if (analysis.retrigger) {
     // Re-trigger AI analysis via serverless function
-    await fetch('/api/process-checkin-background', {
+    await authFetch('/api/process-checkin-background', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ checkinId }),
+      body: { checkinId },
     });
     return { status: 'analysis re-triggered', checkinId };
   }
@@ -588,10 +579,9 @@ export async function uploadResource(clientId, { title, description, file }) {
   const ext = file.name?.split('.').pop()?.toLowerCase() || 'bin';
   const contentType = file.type || 'application/octet-stream';
 
-  const presignRes = await fetch('/api/presign-upload', {
+  const presignRes = await authFetch('/api/presign-upload', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ extension: ext, contentType }),
+    body: { extension: ext, contentType },
   });
   if (!presignRes.ok) throw new Error('Failed to get upload URL');
   const { presignedUrl, filename } = await presignRes.json();

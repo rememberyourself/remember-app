@@ -60,7 +60,11 @@ test('sw.js: push handler shows a notification and sets the badge', () => {
   assert.match(sw, /clearAppBadge/, 'badge must be clearable');
 });
 
-test('sw.js: cache version bumped to v16', () => {
+test('sw.js cache version and footer version stay in lockstep', () => {
   const sw = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /remember-v16/);
+  const footer = readFileSync(new URL('../src/components/Footer.jsx', import.meta.url), 'utf8');
+  const swVersion = sw.match(/remember-(v\d+)/)?.[1];
+  const footerVersion = footer.match(/>(v\d+)</)?.[1];
+  assert.ok(swVersion, 'sw.js must carry a remember-vN cache name');
+  assert.equal(footerVersion, swVersion, 'footer version must match the sw cache version');
 });

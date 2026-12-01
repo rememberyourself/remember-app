@@ -1,4 +1,5 @@
 import { S3Client, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { requireCoach } from './_lib/auth.mjs';
 
 const s3 = new S3Client({
   region: 'auto',
@@ -16,8 +17,12 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
+  // Deleting arbitrary objects from the bucket — coach only.
+  const ctx = await requireCoach(req, res);
+  if (!ctx) return;
+
   try {
-    const { filename } = req.body;
+    const { filename } = req.body || {};
 
     if (!filename) {
       return res.status(400).json({ error: 'filename required' });

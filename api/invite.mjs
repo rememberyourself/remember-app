@@ -1,14 +1,14 @@
-import { createClient } from '@supabase/supabase-js';
-
-const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_KEY
-);
+import { requireCoach } from './_lib/auth.mjs';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
+
+  // Creating clients means creating auth users — coach only.
+  const ctx = await requireCoach(req, res);
+  if (!ctx) return;
+  const supabase = ctx.admin;
 
   const { name } = req.body || {};
   if (!name || !name.trim()) {
