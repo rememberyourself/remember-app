@@ -28,3 +28,6 @@ dist-ssr
 *.sw?
 .env.local
 .vercel
+
+# lokale Arbeitsnotizen, nie ins öffentliche Repo
+REVIEW-*.md

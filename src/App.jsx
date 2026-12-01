@@ -219,8 +219,9 @@ function AppResumeHandler() {
   return null;
 }
 
-// Badge updater for both client and coach PWA
-// iOS Note: iOS doesn't support setAppBadge in Service Workers. iOS badges come from notification count only.
+// Badge updater for both client and coach PWA (app open). While the app is
+// closed, the badge is set by the Service Worker push handler (sw.js) from the
+// server-computed count in the push payload — works on iOS 16.4+ installed PWAs.
 function BadgeUpdater() {
   const { user } = useAuth();
 
@@ -354,7 +355,7 @@ function AppRoutes() {
   );
 }
 
-console.log('[Remember] v15 loaded');
+console.log('[Remember] v16 loaded');
 
 export default function App() {
   return (

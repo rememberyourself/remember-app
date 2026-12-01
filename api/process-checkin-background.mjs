@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { sendPushToUser } from './_lib/push.mjs';
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -101,18 +102,12 @@ async function sendNotifications(checkin, clientName, mediaType) {
   try {
     const { data: coaches } = await supabase.from('users').select('id').eq('role', 'coach');
     if (coaches?.length) {
-      const siteUrl = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : (process.env.URL || 'https://rememberyourself-app.vercel.app');
       const pushBody = `📊 Heart: ${r.heart || '-'} | Mind: ${r.mind || '-'} | Presence: ${r.presence || '-'}\n🎥 ${mediaType || 'text'}`;
       for (const coach of coaches) {
-        await fetch(`${siteUrl}/api/send-push`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            userId: coach.id,
-            title: `🔔 New check-in from ${clientName}`,
-            body: pushBody,
-            url: '/coach',
-          }),
+        await sendPushToUser(supabase, coach.id, {
+          title: `🔔 New check-in from ${clientName}`,
+          body: pushBody,
+          url: '/coach',
         }).catch(e => console.error(`⚠️ Coach push failed:`, e.message));
       }
       console.log(`📱 Coach push sent to ${coaches.length} coach(es)`);

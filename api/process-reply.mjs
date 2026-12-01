@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { sendPushToUser } from './_lib/push.mjs';
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
@@ -45,8 +46,6 @@ export default async function handler(req, res) {
   }
 
   try {
-    const siteUrl = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : (process.env.URL || 'https://rememberyourself-app.vercel.app');
-
     // Re-analyze mode: skip notifications, just re-run conversation analysis
     if (reAnalyze) {
       console.log(`🔄 Re-analyzing conversation for ${checkinId}`);
@@ -73,7 +72,7 @@ export default async function handler(req, res) {
       try {
         console.log(`🔔 Sending coach notification for reply from ${clientName}`);
         const { data: coaches, error: coachError } = await supabase.from('users').select('id').eq('role', 'coach');
-        
+
         if (coachError) {
           console.error(`⚠️ Coach lookup error:`, coachError.message);
         } else if (!coaches?.length) {
@@ -82,23 +81,12 @@ export default async function handler(req, res) {
           console.log(`📬 Found ${coaches.length} coach(es), sending notifications`);
           for (const coach of coaches) {
             try {
-              console.log(`📤 Sending push to coach ${coach.id}`);
-              const pushResponse = await fetch(`${siteUrl}/api/send-push`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  userId: coach.id,
-                  title: `💬 Reply from ${clientName}`,
-                  body: preview,
-                  url: '/coach',
-                }),
+              const result = await sendPushToUser(supabase, coach.id, {
+                title: `💬 Reply from ${clientName}`,
+                body: preview,
+                url: '/coach',
               });
-              
-              if (!pushResponse.ok) {
-                console.error(`⚠️ Push failed for coach ${coach.id}: ${pushResponse.status}`);
-              } else {
-                console.log(`✅ Push sent to coach ${coach.id}`);
-              }
+              console.log(`✅ Push to coach ${coach.id}: sent=${result.sent}`);
             } catch (e) {
               console.error(`⚠️ Coach push failed for ${coach.id}:`, e.message);
             }
@@ -106,6 +94,24 @@ export default async function handler(req, res) {
         }
       } catch (e) {
         console.error(`⚠️ Coach push error:`, e.message);
+      }
+    }
+
+    // Push to client when the coach replies — BEFORE the AI analysis below,
+    // so the notification never depends on the analysis succeeding.
+    else if (replyFrom === 'coach') {
+      try {
+        const { data: checkinRow } = await supabase.from('checkins').select('user_id').eq('id', checkinId).single();
+        if (checkinRow?.user_id) {
+          const result = await sendPushToUser(supabase, checkinRow.user_id, {
+            title: 'New message from your coach',
+            body: replyText?.substring(0, 100) || 'Your coach sent you a response',
+            url: '/dashboard',
+          });
+          console.log(`✅ Push to client ${checkinRow.user_id}: sent=${result.sent}`);
+        }
+      } catch (e) {
+        console.error(`⚠️ Client push failed:`, e.message);
       }
     }
 
@@ -206,24 +212,6 @@ export default async function handler(req, res) {
     const convAnalysis = { ...analysis, replyCount: replies.length, timestamp: new Date().toISOString() };
     await supabase.from('checkins').update({ conversation_analysis: convAnalysis }).eq('id', checkinId);
     console.log(`✅ Conversation analysis saved for ${checkinId}`);
-
-    // Push to client if coach replied
-    if (replyFrom === 'coach') {
-      try {
-        await fetch(`${siteUrl}/api/send-push`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            userId: checkin.user_id,
-            title: 'New message from your coach',
-            body: replyText?.substring(0, 100) || 'Your coach sent you a response',
-            url: '/dashboard',
-          }),
-        });
-      } catch (e) {
-        console.error(`⚠️ Push notification failed:`, e.message);
-      }
-    }
 
     return res.status(200).json({ status: 'done', checkinId });
   } catch (err) {

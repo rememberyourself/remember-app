@@ -1,4 +1,4 @@
-const CACHE_NAME = 'remember-v15';
+const CACHE_NAME = 'remember-v16';
 const ASSETS = ['/', '/index.html'];
 
 self.addEventListener('install', (event) => {
@@ -56,18 +56,23 @@ self.addEventListener('push', (event) => {
             client.postMessage({ type: 'PUSH_RECEIVED', title: data.title, badge: data.badge });
           }
           // Set app badge from push payload.
-          // ✅ Works on: Chrome (desktop/Android), Samsung Internet, Edge
-          // ❌ Known Limitation — iOS/Safari: setAppBadge() is NOT supported in the
-          //    Service Worker context. iOS automatically uses the notification count
-          //    as the homescreen badge. Since we use unique tags (with Date.now()),
-          //    notifications don't collapse and iOS counts them correctly.
-          //    The badge resets when the user opens the app (via clearAppBadge() in the app).
-          if ('setAppBadge' in navigator && data.badge !== undefined) {
-            await navigator.setAppBadge(data.badge);
-          } else if ('setAppBadge' in navigator) {
-            // Fallback: count currently active notifications
-            const notifications = await self.registration.getNotifications();
-            await navigator.setAppBadge(notifications.length + 1);
+          // setAppBadge() works in the Service Worker on Chrome/Edge/Samsung
+          // Internet and on iOS/iPadOS 16.4+ for installed (homescreen) web
+          // apps with notification permission — iOS does NOT badge web-app
+          // icons from the notification count, so this call is the only way
+          // the badge appears while the app is closed.
+          // The server omits `badge` when it couldn't compute the count; only
+          // then fall back to the visible-notification count. An explicit
+          // badge of 0 clears the badge on purpose.
+          if ('setAppBadge' in navigator) {
+            const count = Number(data.badge);
+            if (Number.isInteger(count) && count >= 0) {
+              if (count > 0) await navigator.setAppBadge(count);
+              else await navigator.clearAppBadge();
+            } else {
+              const notifications = await self.registration.getNotifications();
+              await navigator.setAppBadge(notifications.length + 1);
+            }
           }
         } catch (e) {
           // Badge API may not be available — non-critical, ignore silently

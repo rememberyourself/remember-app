@@ -341,7 +341,20 @@ export async function submitCoachResponse(checkinId, { type, text, mediaPath }) 
     .eq('checkin_id', checkinId)
     .order('timestamp', { ascending: true });
   checkin.replies = (replies || []).map(formatReply);
-  
+
+  // Notify the client. This was missing entirely — the first (and most common)
+  // coach response never triggered a push, only thread replies did.
+  fetch('/api/send-push', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      userId: checkin.userId,
+      title: 'New message from your coach',
+      body: text?.substring(0, 100) || 'Your coach sent you a response',
+      url: '/dashboard',
+    }),
+  }).catch(() => {});
+
   // Update badge after coach responds
   try {
     const unreviewedCount = await getUnreviewedCheckinCount();
