@@ -232,7 +232,7 @@ part1() {
 
   log "Region wählen"
   local regions region=""
-  regions="$(sb GET /projects/available-regions || echo '{}')"
+  regions="$(sb GET "/projects/available-regions?organization_slug=$org_slug" || echo '{}')"
   for r in "${PREFERRED_REGIONS[@]}"; do
     if printf '%s' "$regions" | jq -e --arg r "$r" '[.. | strings] | index($r)' > /dev/null 2>&1; then
       region="$r"; break
@@ -288,9 +288,13 @@ part1() {
   sb POST "/projects/$ref/api-keys" '{"type":"publishable","name":"remember-app-web"}' > /dev/null
   sb POST "/projects/$ref/api-keys" '{"type":"secret","name":"remember-app-server"}' > /dev/null
   local keys pub sec
-  keys="$(sb GET "/projects/$ref/api-keys?reveal=true")"
-  pub="$(printf '%s' "$keys" | jq -r '[.[]? | select(.type=="publishable")][0].api_key // empty')"
-  sec="$(printf '%s' "$keys" | jq -r '[.[]? | select(.type=="secret")][0].api_key // empty')"
+  if [ "$DRY_RUN" = 1 ]; then
+    keys='[]'
+  else
+    keys="$(sb GET "/projects/$ref/api-keys?reveal=true")"
+  fi
+  pub="$(printf '%s' "$keys" | jq -r 'if type=="array" then ([.[] | select(.type=="publishable")][0].api_key // empty) else empty end')"
+  sec="$(printf '%s' "$keys" | jq -r 'if type=="array" then ([.[] | select(.type=="secret")][0].api_key // empty) else empty end')"
   if [ "$DRY_RUN" = 0 ]; then
     [ -n "$pub" ] && [ -n "$sec" ] || die "neue API-Keys konnten nicht gelesen werden"
     save_secret "new-publishable-key" "$pub"
@@ -390,8 +394,12 @@ part2() {
   sb POST "/projects/$OLD_PROJECT_REF/api-keys" '{"type":"secret","name":"finance-dashboard-server"}' > /dev/null
   sb POST "/projects/$OLD_PROJECT_REF/api-keys" '{"type":"publishable","name":"finance-dashboard-web"}' > /dev/null
   local keys sec
-  keys="$(sb GET "/projects/$OLD_PROJECT_REF/api-keys?reveal=true")"
-  sec="$(printf '%s' "$keys" | jq -r '[.[]? | select(.type=="secret")][0].api_key // empty')"
+  if [ "$DRY_RUN" = 1 ]; then
+    keys='[]'
+  else
+    keys="$(sb GET "/projects/$OLD_PROJECT_REF/api-keys?reveal=true")"
+  fi
+  sec="$(printf '%s' "$keys" | jq -r 'if type=="array" then ([.[] | select(.type=="secret")][0].api_key // empty) else empty end')"
   if [ "$DRY_RUN" = 0 ]; then
     [ -n "$sec" ] || die "neuer Secret-Key des alten Projekts nicht lesbar"
     save_secret "old-project-secret-key" "$sec"
