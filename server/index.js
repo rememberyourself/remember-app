@@ -13,7 +13,11 @@ const app = express();
 const PORT = process.env.PORT || 3001;
 
 // ===== DATABASE =====
-const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://postgres.osyhjclkinguhmqcawbs:KypjZQPgcyTi6tUY@aws-1-eu-central-2.pooler.supabase.com:5432/postgres';
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) {
+  console.error('❌ DATABASE_URL fehlt.');
+  process.exit(1);
+}
 const pool = new pg.Pool({
   connectionString: DATABASE_URL,
   ssl: { rejectUnauthorized: false },
@@ -24,10 +28,11 @@ const pool = new pg.Pool({
 pool.on('error', (err) => console.error('🔴 Pool error:', err.message));
 
 // ===== SUPABASE STORAGE =====
-const supabase = createClient(
-  process.env.SUPABASE_URL || 'https://osyhjclkinguhmqcawbs.supabase.co',
-  process.env.SUPABASE_SERVICE_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9zeWhqY2xraW5ndWhtcWNhd2JzIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3MTAzNTc5OCwiZXhwIjoyMDg2NjExNzk4fQ.RoFZIi2f7Y3lFy8LJVmy1Wj41C9WexzRkdmwdD3Y3-Y'
-);
+if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_KEY) {
+  console.error('❌ SUPABASE_URL und SUPABASE_SERVICE_KEY fehlen.');
+  process.exit(1);
+}
+const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
 
 async function uploadToSupabase(file) {
   const ext = file.originalname.split('.').pop();

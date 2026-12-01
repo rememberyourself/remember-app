@@ -1,7 +1,10 @@
 import pg from 'pg';
 
-const DATABASE_URL = process.env.DATABASE_URL ||
-  'postgresql://postgres.osyhjclkinguhmqcawbs:KypjZQPgcyTi6tUY@aws-1-eu-central-2.pooler.supabase.com:5432/postgres';
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) {
+  console.error('❌ DATABASE_URL fehlt.');
+  process.exit(1);
+}
 
 const pool = new pg.Pool({ connectionString: DATABASE_URL, ssl: { rejectUnauthorized: false } });
 

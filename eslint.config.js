@@ -26,4 +26,9 @@ export default defineConfig([
       'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
     },
   },
+  {
+    // Server und Skripte laufen in Node, nicht im Browser
+    files: ['server/**/*.{js,mjs}', 'scripts/**/*.{js,mjs}', 'api/**/*.mjs'],
+    languageOptions: { globals: globals.node },
+  },
 ])

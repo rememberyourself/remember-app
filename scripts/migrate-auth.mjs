@@ -14,9 +14,14 @@
 import { createClient } from '@supabase/supabase-js';
 import pg from 'pg';
 
-const SUPABASE_URL = process.env.SUPABASE_URL || 'https://osyhjclkinguhmqcawbs.supabase.co';
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9zeWhqY2xraW5ndWhtcWNhd2JzIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3MTAzNTc5OCwiZXhwIjoyMDg2NjExNzk4fQ.RoFZIi2f7Y3lFy8LJVmy1Wj41C9WexzRkdmwdD3Y3-Y';
-const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://postgres.osyhjclkinguhmqcawbs:KypjZQPgcyTi6tUY@aws-1-eu-central-2.pooler.supabase.com:5432/postgres';
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
+const DATABASE_URL = process.env.DATABASE_URL;
+
+if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY || !DATABASE_URL) {
+  console.error('❌ SUPABASE_URL, SUPABASE_SERVICE_KEY und DATABASE_URL müssen gesetzt sein.');
+  process.exit(1);
+}
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, {
   auth: { autoRefreshToken: false, persistSession: false }
