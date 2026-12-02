@@ -31,7 +31,10 @@ export function buildPushPayload({ title, body, url, badge }) {
 /**
  * Server-side unread count for a user.
  * Client: coach responses newer than users.last_seen.
- * Coach: check-ins without a coach_response (same number the dashboard shows).
+ * Coach: check-ins the coach has not opened yet (checkins.coach_seen_at IS NULL).
+ * Until 02.12.2026 the coach count was "check-ins without a coach_response",
+ * so the badge only cleared when the coach ANSWERED — reading a check-in had
+ * no effect and the 1 stayed on the icon for good.
  * Returns null when the count cannot be determined — callers must then omit
  * the badge field instead of sending 0 (which would wrongly clear the badge).
  */
@@ -63,7 +66,7 @@ export async function getBadgeCount(supabase, userId) {
     const { count, error: kErr } = await supabase
       .from('checkins')
       .select('id', { count: 'exact', head: true })
-      .is('coach_response', null);
+      .is('coach_seen_at', null);
     if (kErr || count === null || count === undefined) {
       if (kErr) console.error('[badge] coach count failed:', kErr.message);
       return null;

@@ -355,7 +355,7 @@ function AppRoutes() {
   );
 }
 
-console.log('[Remember] v16 loaded');
+console.log('[Remember] v19 loaded');
 
 export default function App() {
   return (

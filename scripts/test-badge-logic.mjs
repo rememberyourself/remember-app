@@ -68,3 +68,56 @@ test('sw.js cache version and footer version stay in lockstep', () => {
   assert.ok(swVersion, 'sw.js must carry a remember-vN cache name');
   assert.equal(footerVersion, swVersion, 'footer version must match the sw cache version');
 });
+
+// ===== Coach read state (02.12.2026) =====
+// The coach badge used to count check-ins without a coach_response, so it only
+// cleared when the coach ANSWERED. These tests pin the new rule: it counts
+// check-ins the coach has not opened (checkins.coach_seen_at IS NULL).
+
+test('badge.mjs: coach count is based on coach_seen_at, not coach_response', () => {
+  const src = readFileSync(new URL('../api/_lib/badge.mjs', import.meta.url), 'utf8');
+  const coachBlock = src.slice(src.indexOf("user.role === 'coach'"));
+  assert.match(coachBlock, /\.is\('coach_seen_at', null\)/, 'coach badge must count unseen check-ins');
+  assert.doesNotMatch(coachBlock, /\.is\('coach_response', null\)/, 'answering must not be the read signal');
+});
+
+test('api.js: coach badge counts unseen, and opening a client marks them read', () => {
+  const src = readFileSync(new URL('../src/utils/api.js', import.meta.url), 'utf8');
+  const counter = src.slice(src.indexOf('export async function getUnreviewedCheckinCount'));
+  assert.match(counter.slice(0, 600), /\.is\('coach_seen_at', null\)/);
+  assert.match(src, /export async function markClientCheckinsSeen/);
+  const marker = src.slice(src.indexOf('export async function markClientCheckinsSeen'));
+  assert.match(marker.slice(0, 700), /\.update\(\{ coach_seen_at/);
+  assert.match(marker.slice(0, 700), /\.eq\('user_id', clientId\)/, 'must only touch that client');
+  assert.match(src, /export async function refreshCoachBadge/);
+  // Answering also counts as having read it.
+  const respond = src.slice(src.indexOf('export async function submitCoachResponse'));
+  assert.match(respond.slice(0, 900), /coach_response: coachResponse, coach_seen_at:/);
+});
+
+test('CoachDashboard: red dot comes from unseenCount', () => {
+  const src = readFileSync(new URL('../src/pages/CoachDashboard.jsx', import.meta.url), 'utf8');
+  assert.match(src, /client\.unseenCount > 0/);
+  assert.doesNotMatch(src, /client\.hasNewCheckins &&/, 'hasNewCheckins was the unresponded flag');
+});
+
+test('ClientDetail: the reply area is NOT hidden behind the Details toggle', () => {
+  const src = readFileSync(new URL('../src/pages/ClientDetail.jsx', import.meta.url), 'utf8');
+  const always = src.indexOf('Coach Response Thread — always visible');
+  assert.ok(always > 0, 'the always-visible reply block must exist');
+  const toggleStart = src.indexOf('{isExpanded && (');
+  assert.ok(toggleStart > 0 && toggleStart < always, 'Details toggle comes first');
+  const collapsible = src.slice(toggleStart, always);
+  assert.doesNotMatch(collapsible, /CoachResponseForm/, 'reply form must not sit inside the toggle');
+  assert.doesNotMatch(collapsible, /CoachResponseDisplay/, 'reply thread must not sit inside the toggle');
+  // Opening a client marks their check-ins read.
+  assert.match(src, /markClientCheckinsSeen\(id\)/);
+});
+
+test('migration 004 adds the read-state column, additively', () => {
+  const sql = readFileSync(new URL('../supabase/migrations/004_coach_read_state.sql', import.meta.url), 'utf8');
+  assert.match(sql, /ADD COLUMN IF NOT EXISTS coach_seen_at timestamptz/);
+  assert.doesNotMatch(sql, /DROP (TABLE|COLUMN)/i, 'migrations must stay additive');
+  const schema = readFileSync(new URL('../supabase/migrations/000_remember_schema.sql', import.meta.url), 'utf8');
+  assert.match(schema, /coach_seen_at\s+timestamptz/, 'full schema must carry the column too');
+});

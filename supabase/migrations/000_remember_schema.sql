@@ -5,9 +5,10 @@
 -- Projekt ändert sie nichts. Sie ist die einzige Datei, die
 -- scripts/isolate-to-new-project.sh einspielt.
 --
--- Die Dateien 001–004 sind die historischen Einzelschritte auf dem alten,
--- gemeinsam mit dem Finance-Dashboard genutzten Projekt. Deren Inhalt ist hier
--- vollständig enthalten.
+-- Die Dateien 001–003 sind die historischen Einzelschritte auf dem alten,
+-- gemeinsam mit dem Finance-Dashboard genutzten Projekt, 004 der Gelesen-Status
+-- des Coach (02.12.2026, eigenes Projekt). Deren Inhalt ist hier vollständig
+-- enthalten.
 --
 -- NICHT enthalten (gehören dem Finance-Dashboard, nicht dieser App):
 -- dashboard_items, dashboard_status, finance_indicators.
@@ -43,7 +44,8 @@ CREATE TABLE IF NOT EXISTS public.checkins (
   ai_analysis           jsonb,
   coach_response        jsonb,
   conversation_analysis jsonb,
-  created_at            timestamptz DEFAULT now()
+  created_at            timestamptz DEFAULT now(),
+  coach_seen_at         timestamptz
 );
 
 CREATE TABLE IF NOT EXISTS public.replies (
@@ -60,6 +62,10 @@ CREATE INDEX IF NOT EXISTS idx_users_auth_user_id ON public.users (auth_user_id)
 CREATE INDEX IF NOT EXISTS idx_checkins_user_id   ON public.checkins (user_id);
 CREATE INDEX IF NOT EXISTS idx_checkins_date      ON public.checkins (date DESC);
 CREATE INDEX IF NOT EXISTS idx_replies_checkin_id ON public.replies (checkin_id);
+
+-- Ungelesene Check-ins des Coach (Badge-Zähler). Teilindex, siehe Migration 004.
+CREATE INDEX IF NOT EXISTS idx_checkins_coach_unseen
+  ON public.checkins (user_id) WHERE coach_seen_at IS NULL;
 
 -- ============================================================ Rechte
 -- anon braucht auf keiner App-Tabelle etwas: die App arbeitet ausschliesslich

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getClientDetail, submitCoachResponse, submitReply, getResources, uploadResource, deleteResource, uploadWithProgress, triggerAIAnalysis, triggerConversationAnalysis, markCoachCheckinsSeen } from '../utils/api';
+import { getClientDetail, submitCoachResponse, submitReply, getResources, uploadResource, deleteResource, uploadWithProgress, triggerAIAnalysis, triggerConversationAnalysis, markCoachCheckinsSeen, markClientCheckinsSeen, refreshCoachBadge } from '../utils/api';
 import { useMediaUrls } from '../utils/mediaUrl';
 import VideoPlayer from '../components/VideoPlayer';
 import { uploadMediaDirect } from '../utils/uploadMedia';
@@ -934,9 +934,28 @@ export default function ClientDetail() {
   const [tab, setTab] = useState('overview');
   const [respondingTo, setRespondingTo] = useState(null);
   const [expandedCheckin, setExpandedCheckin] = useState(null);
+  // Which check-ins were still unread when this page was opened. Needed because
+  // opening the page marks them read — without the snapshot the NEW chip would
+  // vanish on the next 15s poll.
+  const [unseenAtLoad, setUnseenAtLoad] = useState(() => new Set());
+  const seenHandledRef = useRef(false);
 
   const loadClient = () => {
-    getClientDetail(id).then(setClient).catch(() => {});
+    getClientDetail(id).then(data => {
+      if (!seenHandledRef.current) {
+        seenHandledRef.current = true;
+        const unseen = (data.checkins || []).filter(c => !c.coachSeenAt).map(c => c.id);
+        setUnseenAtLoad(new Set(unseen));
+        if (unseen.length > 0) {
+          // Opening the client view counts as reading their check-ins.
+          setTab('checkins');
+          markClientCheckinsSeen(id).catch(() => {});
+        } else {
+          refreshCoachBadge().catch(() => {});
+        }
+      }
+      setClient(data);
+    }).catch(() => {});
   };
 
   const handleRetriggerAnalysis = async (checkinId) => {
@@ -963,7 +982,12 @@ export default function ClientDetail() {
     return () => clearInterval(interval);
   }, [client]);
 
-  useEffect(() => { loadClient(); markCoachCheckinsSeen(); }, [id]);
+  useEffect(() => {
+    // loadClient() refills the snapshot for the new client; no reset needed here.
+    seenHandledRef.current = false;
+    loadClient();
+    markCoachCheckinsSeen();
+  }, [id]);
 
   if (!client) {
     return (
@@ -1128,6 +1152,7 @@ export default function ClientDetail() {
             {client.checkins?.map((c, i) => {
               const isExpanded = expandedCheckin === c.id;
               const hasResponse = !!c.coachResponse;
+              const wasUnseen = unseenAtLoad.has(c.id);
               return (
                 <div key={i} className={`rounded-xl p-4 border transition-all ${
                   hasResponse 
@@ -1141,9 +1166,13 @@ export default function ClientDetail() {
                         <span className="bg-gold-500/20 text-gold-500 text-sm px-3 py-1 rounded-full font-medium inline-flex items-center gap-1">
                           <img src="/icons/coach-response.png" alt="" className="w-7 h-7" /> Responded
                         </span>
-                      ) : (
+                      ) : wasUnseen ? (
                         <span className="bg-gold-500/25 text-gold-400 text-xs px-2.5 py-1 rounded-full font-semibold animate-pulse">
                           NEW
+                        </span>
+                      ) : (
+                        <span className="bg-forest-700 text-earth-400 text-xs px-2.5 py-1 rounded-full font-medium">
+                          Offen
                         </span>
                       )}
                     </div>
@@ -1151,9 +1180,10 @@ export default function ClientDetail() {
 {/* media type removed */}
                       <button
                         onClick={() => setExpandedCheckin(isExpanded ? null : c.id)}
-                        className="text-gold-500 hover:text-gold-400 transition-colors"
+                        className="flex items-center gap-1 text-gold-500 hover:text-gold-400 transition-colors text-xs uppercase tracking-wider"
                       >
-                        <svg className={`w-7 h-7 transition-transform ${isExpanded ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        Details
+                        <svg className={`w-6 h-6 transition-transform ${isExpanded ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M19 9l-7 7-7-7" />
                         </svg>
                       </button>
@@ -1182,7 +1212,9 @@ export default function ClientDetail() {
                     <AudioPlayer mediaKey={c.mediaPath} className="mt-3" />
                   )}
 
-                  {/* Expanded section: AI Analysis + Coach Response */}
+                  {/* Analysis panels sit behind the Details toggle. The reply
+                      area below does NOT — it used to, and a coach who never
+                      found the small chevron had no way to answer at all. */}
                   {isExpanded && (
                     <div className="mt-4 pt-4 border-t border-forest-700/50 animate-fade-in">
                       {/* AI Analysis */}
@@ -1195,26 +1227,28 @@ export default function ClientDetail() {
                         hasReplies={(c.replies?.length || 0) > 0}
                         onRetrigger={handleRetriggerConversationAnalysis}
                       />
-
-                      {/* Coach Response Thread */}
-                      {c.coachResponse ? (
-                        <CoachResponseDisplay checkin={c} onReloadClient={loadClient} respondingTo={respondingTo} setRespondingTo={setRespondingTo} />
-                      ) : respondingTo === c.id ? (
-                        <CoachResponseForm
-                          checkinId={c.id}
-                          onSubmitted={() => { setRespondingTo(null); loadClient(); }}
-                          onCancel={() => setRespondingTo(null)}
-                        />
-                      ) : (
-                        <button
-                          onClick={() => setRespondingTo(c.id)}
-                          className="mt-3 w-full py-2.5 bg-gold-500/10 hover:bg-gold-500/20 text-gold-500 rounded-xl text-sm font-medium transition-all border border-gold-500/20 hover:border-gold-500/30"
-                        >
-                          <img src="/icons/coach-response.png" alt="" className="w-5 h-5 inline mr-1" /> Respond to this check-in
-                        </button>
-                      )}
                     </div>
                   )}
+
+                  {/* Coach Response Thread — always visible */}
+                  <div className="mt-4 pt-4 border-t border-forest-700/50">
+                    {c.coachResponse ? (
+                      <CoachResponseDisplay checkin={c} onReloadClient={loadClient} respondingTo={respondingTo} setRespondingTo={setRespondingTo} />
+                    ) : respondingTo === c.id ? (
+                      <CoachResponseForm
+                        checkinId={c.id}
+                        onSubmitted={() => { setRespondingTo(null); loadClient(); }}
+                        onCancel={() => setRespondingTo(null)}
+                      />
+                    ) : (
+                      <button
+                        onClick={() => setRespondingTo(c.id)}
+                        className="w-full py-3 bg-gold-500/15 hover:bg-gold-500/25 text-gold-500 rounded-xl text-sm font-semibold transition-all border border-gold-500/30 hover:border-gold-500/50"
+                      >
+                        <img src="/icons/coach-response.png" alt="" className="w-5 h-5 inline mr-1" /> Antworten
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })}

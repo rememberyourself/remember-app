@@ -314,9 +314,16 @@ export default function CoachDashboard() {
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <h3 className="text-warm-white font-medium">{client.name}</h3>
-                        {client.hasNewCheckins && (
+                        {/* Red dot = not read yet. Separate from "waiting for an
+                            answer" below, which stays visible after reading. */}
+                        {client.unseenCount > 0 && (
                           <span className="flex items-center justify-center min-w-[20px] h-5 px-1.5 bg-red-500 text-white text-xs font-bold rounded-full">
-                            {client.unrespondedCount}
+                            {client.unseenCount}
+                          </span>
+                        )}
+                        {client.unseenCount === 0 && client.unrespondedCount > 0 && (
+                          <span className="flex items-center justify-center h-5 px-2 bg-gold-500/20 text-gold-500 text-[11px] font-medium rounded-full">
+                            {client.unrespondedCount} offen
                           </span>
                         )}
                       </div>

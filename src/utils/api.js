@@ -102,10 +102,14 @@ export async function getClients() {
   for (const u of users) {
     const { data: userCheckins } = await supabase
       .from('checkins')
-      .select('date, coach_response')
+      .select('date, coach_response, coach_seen_at')
       .eq('user_id', u.id)
       .order('created_at', { ascending: false });
 
+    // Two different numbers, deliberately:
+    // unseenCount     — not opened by the coach yet. Drives the red dot/badge.
+    // unrespondedCount — opened maybe, but still waiting for an answer. To-do marker.
+    const unseenCount = (userCheckins || []).filter(c => !c.coach_seen_at).length;
     const unrespondedCount = (userCheckins || []).filter(c => !c.coach_response).length;
 
     // Calculate streak
@@ -125,7 +129,8 @@ export async function getClients() {
       lastCheckin: userCheckins?.[0]?.date || null,
       totalCheckins: (userCheckins || []).length, streak,
       code: u.code, createdAt: u.created_at || null,
-      hasNewCheckins: unrespondedCount > 0,
+      hasNewCheckins: unseenCount > 0,
+      unseenCount,
       unrespondedCount,
     });
   }
@@ -322,9 +327,10 @@ export async function submitCoachResponse(checkinId, { type, text, mediaPath }) 
     timestamp: new Date().toISOString(),
   };
 
+  // Answering implies having read it — set both in one write.
   const { data, error } = await supabase
     .from('checkins')
-    .update({ coach_response: coachResponse })
+    .update({ coach_response: coachResponse, coach_seen_at: new Date().toISOString() })
     .eq('id', checkinId)
     .select()
     .single();
@@ -353,18 +359,11 @@ export async function submitCoachResponse(checkinId, { type, text, mediaPath }) 
 
   // Update badge after coach responds
   try {
-    const unreviewedCount = await getUnreviewedCheckinCount();
-    if ('setAppBadge' in navigator) {
-      if (unreviewedCount > 0) {
-        await navigator.setAppBadge(unreviewedCount);
-      } else {
-        await navigator.clearAppBadge();
-      }
-    }
+    await refreshCoachBadge();
   } catch (e) {
     console.error('Badge update after coach response failed:', e);
   }
-  
+
   return checkin;
 }
 
@@ -486,21 +485,58 @@ export async function markResponsesSeen(clientId) {
   return true;
 }
 
-// Get count of check-ins without coach response (for coach badge)
+// Count of check-ins the coach has not opened yet (coach badge).
+// Until 02.12.2026 this counted check-ins without a coach_response, so the
+// badge only cleared once the coach ANSWERED — viewing had no effect.
 export async function getUnreviewedCheckinCount() {
-  // Count check-ins that don't have a coach_response (same as in-app display)
-  const { data: checkins, error } = await supabase
+  const { count, error } = await supabase
     .from('checkins')
-    .select('id')
-    .is('coach_response', null);
+    .select('id', { count: 'exact', head: true })
+    .is('coach_seen_at', null);
 
-  if (error || !checkins) return 0;
-  return checkins.length;
+  if (error || count === null || count === undefined) return 0;
+  return count;
+}
+
+// Apply a count to the app icon badge and mirror it to the service worker.
+function applyBadge(count) {
+  if ('setAppBadge' in navigator) {
+    if (count > 0) navigator.setAppBadge(count).catch(() => {});
+    else navigator.clearAppBadge().catch(() => {});
+  }
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.ready
+      .then(reg => reg.active?.postMessage({ type: 'SET_BADGE', count }))
+      .catch(() => {});
+  }
+}
+
+// Recompute and apply the coach badge right away (no waiting for the 20s poll).
+export async function refreshCoachBadge() {
+  const count = await getUnreviewedCheckinCount();
+  applyBadge(count);
+  return count;
+}
+
+// The coach opened a client — every check-in of that client counts as read.
+// Only the coach may write this: policy checkins_update is coach-only.
+export async function markClientCheckinsSeen(clientId) {
+  const { error } = await supabase
+    .from('checkins')
+    .update({ coach_seen_at: new Date().toISOString() })
+    .eq('user_id', clientId)
+    .is('coach_seen_at', null);
+  if (error) {
+    console.error('[markClientCheckinsSeen] DB write failed:', error.message);
+    return false;
+  }
+  await refreshCoachBadge();
+  return true;
 }
 
 export async function markCoachCheckinsSeen() {
-  // Only update the last_seen timestamp for dashboard view tracking
-  // Don't clear badge here - badge should only clear when coaches respond to check-ins
+  // Bookkeeping only: the coach's own last_seen. No counter reads it — the
+  // read state lives per check-in in checkins.coach_seen_at.
   const now = new Date().toISOString();
   await supabase.from('users').update({ last_seen: now }).eq('role', 'coach');
 }
@@ -657,6 +693,7 @@ function formatCheckin(row) {
     aiAnalysis: row.ai_analysis || null,
     conversationAnalysis: row.conversation_analysis || null,
     coachResponse: row.coach_response || null,
+    coachSeenAt: row.coach_seen_at || null,
     replies: row.replies || undefined,
     createdAt: row.created_at,
   };
