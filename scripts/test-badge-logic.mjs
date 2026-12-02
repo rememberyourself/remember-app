@@ -121,3 +121,9 @@ test('migration 004 adds the read-state column, additively', () => {
   const schema = readFileSync(new URL('../supabase/migrations/000_remember_schema.sql', import.meta.url), 'utf8');
   assert.match(schema, /coach_seen_at\s+timestamptz/, 'full schema must carry the column too');
 });
+
+test('ClientDetail: the coach can always add to a thread', () => {
+  const src = readFileSync(new URL('../src/pages/ClientDetail.jsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /canCoachReply/, 'the "last message must be from the client" gate is gone');
+  assert.match(src, /Reply in the thread — always available to the coach/);
+});

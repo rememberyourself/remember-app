@@ -508,9 +508,10 @@ function CoachResponseDisplay({ checkin, onReloadClient, respondingTo, setRespon
   if (!response) return null;
   
   const replies = checkin.replies || [];
-  // Determine if last message is from client (coach can respond again)
-  const lastMsg = replies.length > 0 ? replies[replies.length - 1] : { from: 'coach' };
-  const canCoachReply = lastMsg.from === 'client';
+  // The coach may always add to the thread. It used to be allowed only when
+  // the last message came from the client, so after answering there was no
+  // way to say anything more until the client wrote back — which looks exactly
+  // like a missing reply button.
 
   return (
     <div className="mt-3 space-y-3">
@@ -522,22 +523,20 @@ function CoachResponseDisplay({ checkin, onReloadClient, respondingTo, setRespon
         <ThreadMessageCoach key={i} msg={reply} />
       ))}
 
-      {/* Coach can reply again if last message was from client */}
-      {canCoachReply && (
-        respondingTo === `reply_${checkin.id}` ? (
-          <CoachReplyForm
-            checkinId={checkin.id}
-            onSubmitted={() => { setRespondingTo(null); onReloadClient(); }}
-            onCancel={() => setRespondingTo(null)}
-          />
-        ) : (
-          <button
-            onClick={() => setRespondingTo(`reply_${checkin.id}`)}
-            className="w-full py-2 bg-gold-500/10 hover:bg-gold-500/20 text-gold-500 rounded-xl text-sm font-medium transition-all border border-gold-500/20 hover:border-gold-500/30"
-          >
-            <img src="/icons/reply2-flipped.png" alt="" className="w-6 h-6 inline mr-1" /> Reply to client
-          </button>
-        )
+      {/* Reply in the thread — always available to the coach */}
+      {respondingTo === `reply_${checkin.id}` ? (
+        <CoachReplyForm
+          checkinId={checkin.id}
+          onSubmitted={() => { setRespondingTo(null); onReloadClient(); }}
+          onCancel={() => setRespondingTo(null)}
+        />
+      ) : (
+        <button
+          onClick={() => setRespondingTo(`reply_${checkin.id}`)}
+          className="w-full py-3 bg-gold-500/15 hover:bg-gold-500/25 text-gold-500 rounded-xl text-sm font-semibold transition-all border border-gold-500/30 hover:border-gold-500/50"
+        >
+          <img src="/icons/reply2-flipped.png" alt="" className="w-6 h-6 inline mr-1" /> Nachricht schreiben
+        </button>
       )}
     </div>
   );
