@@ -197,7 +197,9 @@ export default async function handler(req, res) {
       }),
     });
 
-    if (!resp.ok) throw new Error(`Anthropic error ${resp.status}`);
+    // Carry the provider's own message through — "Anthropic error 400" alone
+    // tells nobody whether it was the model id, the key or the request.
+    if (!resp.ok) throw new Error(`Anthropic error ${resp.status}: ${(await resp.text()).slice(0, 300)}`);
     const data = await resp.json();
     const content = data.content?.[0]?.text || '';
     const cleaned = content.replace(/^```(?:json)?\s*/m, '').replace(/\s*```$/m, '').trim();

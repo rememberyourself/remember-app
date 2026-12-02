@@ -76,7 +76,7 @@ async function analyzeText(text) {
       temperature: 0.7,
     }),
   });
-  if (!resp.ok) throw new Error(`Anthropic API error ${resp.status}`);
+  if (!resp.ok) throw new Error(`Anthropic API error ${resp.status}: ${(await resp.text()).slice(0, 300)}`);
   const data = await resp.json();
   const content = data.content?.[0]?.text || '';
   const cleaned = content.replace(/^```(?:json)?\s*/m, '').replace(/\s*```$/m, '').trim();
