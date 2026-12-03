@@ -1,87 +1,11 @@
 import { sendPushToUser } from './_lib/push.mjs';
 import { getAdmin, requireAuth, ownsCheckin } from './_lib/auth.mjs';
-import { fetchMedia } from './_lib/r2.mjs';
 
 const supabase = getAdmin();
 
-const COACHING_SYSTEM_PROMPT = `You are an experienced men's work coach analyzing a client's check-in. This is a context of masculine self-development — presence, vulnerability, authenticity, heart vs mind, shadow work, and personal responsibility.
-
-Analyze the following check-in transcript/text and return a JSON object with:
-- "keyPoints" (array of strings): the key things the person shared or expressed
-- "patterns" (array of strings): behavioral, emotional, or relational patterns you notice
-- "suggestedQuestions" (array of strings): powerful coaching questions to deepen inquiry
-- "mood" (string): the overall emotional state/tone (e.g. "reflective", "anxious", "grounded", "frustrated", "hopeful")
-
-Be direct, compassionate, and perceptive. Look beneath the surface. Notice what's said AND what might be unsaid. Frame patterns without judgment.
-
-Return ONLY valid JSON, no markdown fences.`;
-
-const WHISPER_MAX_SIZE = 25 * 1024 * 1024;
-
-async function transcribeMedia(fileBuffer, ext) {
-  ext = ext || 'webm';
-  const audioMimeMap = { webm: 'audio/webm', mp4: 'audio/mp4', m4a: 'audio/m4a', ogg: 'audio/ogg', wav: 'audio/wav', mp3: 'audio/mpeg' };
-  const mime = audioMimeMap[ext] || 'audio/webm';
-  console.log(`🎤 File size: ${(fileBuffer.length / 1024 / 1024).toFixed(1)}MB, type: ${ext}`);
-
-  let bufferToSend = fileBuffer;
-  if (fileBuffer.length > WHISPER_MAX_SIZE) {
-    console.log(`⚠️ File too large, truncating to 25MB`);
-    bufferToSend = fileBuffer.slice(0, WHISPER_MAX_SIZE);
-  }
-
-  const form = new FormData();
-  form.append('file', new Blob([bufferToSend], { type: mime }), `recording.${ext}`);
-  form.append('model', 'whisper-1');
-
-  const resp = await fetch('https://api.openai.com/v1/audio/transcriptions', {
-    method: 'POST',
-    headers: { 'Authorization': `Bearer ${process.env.OPENAI_API_KEY}` },
-    body: form,
-  });
-
-  if (!resp.ok) {
-    if (resp.status === 413) {
-      console.log(`⚠️ Still too large, trying 20MB...`);
-      const smallerBuffer = fileBuffer.slice(0, 20 * 1024 * 1024);
-      const form2 = new FormData();
-      form2.append('file', new Blob([smallerBuffer], { type: mime }), `recording.${ext}`);
-      form2.append('model', 'whisper-1');
-      const resp2 = await fetch('https://api.openai.com/v1/audio/transcriptions', {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${process.env.OPENAI_API_KEY}` },
-        body: form2,
-      });
-      if (!resp2.ok) throw new Error(`Whisper API error ${resp2.status}`);
-      return (await resp2.json()).text + '\n[Note: Recording truncated]';
-    }
-    throw new Error(`Whisper API error ${resp.status}: ${await resp.text()}`);
-  }
-  return (await resp.json()).text;
-}
-
-async function analyzeText(text) {
-  const resp = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'x-api-key': process.env.ANTHROPIC_API_KEY,
-      'anthropic-version': '2023-06-01',
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: 'claude-sonnet-4-20250514',
-      max_tokens: 2048,
-      system: COACHING_SYSTEM_PROMPT,
-      messages: [{ role: 'user', content: `Check-in transcript:\n\n${text}` }],
-      temperature: 0.7,
-    }),
-  });
-  if (!resp.ok) throw new Error(`Anthropic API error ${resp.status}: ${(await resp.text()).slice(0, 300)}`);
-  const data = await resp.json();
-  const content = data.content?.[0]?.text || '';
-  const cleaned = content.replace(/^```(?:json)?\s*/m, '').replace(/\s*```$/m, '').trim();
-  return JSON.parse(cleaned);
-}
+// v20: the AI analysis is gone. This endpoint only sends notifications now
+// (Telegram + coach push). No Whisper, no Anthropic, nothing that can fail
+// with a provider error the coach then has to read on the check-in card.
 
 async function sendNotifications(checkin, clientName, mediaType) {
   const r = checkin.ratings || {};
@@ -129,8 +53,8 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'checkinId required' });
   }
 
-  // A client may only announce their own check-in. The paid AI analysis stays
-  // with the coach — otherwise any client could burn the API budget.
+  // A client may only announce their own check-in. The guard stays in place
+  // so no client can reach anything beyond the notification path.
   if (ctx.user.role !== 'coach') {
     if (!notifyOnly) {
       return res.status(403).json({ error: 'Coach role required' });
@@ -141,7 +65,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    console.log(`🧠 Processing check-in ${checkinId}${notifyOnly ? ' (notify only)' : ''}`);
+    console.log(`🔔 Notifying for check-in ${checkinId}${notifyOnly ? ' (notify only)' : ''}`);
 
     const { data: checkin } = await supabase.from('checkins').select('*').eq('id', checkinId).single();
     if (!checkin) return res.status(200).json({ status: 'no checkin' });
@@ -156,67 +80,16 @@ export default async function handler(req, res) {
       return res.status(200).json({ status: 'notified', checkinId });
     }
 
-    // Guard against double-trigger: skip if already processing or completed
-    if (checkin.ai_analysis?.status === 'processing') {
-      console.log(`⏭️ Check-in ${checkinId} already processing, skipping`);
-      return res.status(200).json({ status: 'already_processing', checkinId });
-    }
-    if (checkin.ai_analysis?.status === 'done' || checkin.ai_analysis?.keyPoints) {
-      console.log(`⏭️ Check-in ${checkinId} already analyzed, skipping`);
-      return res.status(200).json({ status: 'already_done', checkinId });
-    }
-
-    // Full AI analysis
-    await supabase.from('checkins')
-      .update({ ai_analysis: { status: 'processing', timestamp: new Date().toISOString() } })
-      .eq('id', checkinId);
-
-    let transcript = '';
-    const mediaPath = checkin.media_path;
-
-    if ((mediaType === 'video' || mediaType === 'audio') && mediaPath) {
-      // Download media from R2 through a short-lived signed URL. The bucket
-      // has no public domain any more, so this is the only way in.
-      const fileBuffer = await fetchMedia(mediaPath);
-      transcript = await transcribeMedia(fileBuffer, mediaPath.split('.').pop() || 'webm');
-    } else if (mediaType === 'text' && checkin.text_note) {
-      transcript = checkin.text_note;
-    } else {
-      return res.status(200).json({ status: 'nothing to process' });
-    }
-
-    if (!transcript || transcript.trim().length < 5) {
-      await supabase.from('checkins')
-        .update({ ai_analysis: { status: 'skipped', reason: 'transcript too short', timestamp: new Date().toISOString() } })
-        .eq('id', checkinId);
-      return res.status(200).json({ status: 'transcript too short' });
-    }
-
-    const analysis = await analyzeText(transcript);
-    const aiAnalysis = {
-      ...analysis,
-      status: 'complete',
-      transcript: (mediaType === 'video' || mediaType === 'audio') ? transcript : undefined,
-      timestamp: new Date().toISOString(),
-    };
-
-    await supabase.from('checkins').update({ ai_analysis: aiAnalysis }).eq('id', checkinId);
-    console.log(`✅ AI analysis saved for ${checkinId}`);
-
-    await sendNotifications(checkin, clientName, mediaType);
-
-    return res.status(200).json({ status: 'done', checkinId });
+    // Anything other than notifyOnly asked for the analysis that v20 removed.
+    return res.status(410).json({ status: 'analysis removed', checkinId });
   } catch (err) {
     console.error(`❌ process-checkin error:`, err.message);
-    try {
-      await supabase.from('checkins')
-        .update({ ai_analysis: { status: 'error', error: err.message, timestamp: new Date().toISOString() } })
-        .eq('id', checkinId);
-    } catch (e) {}
+    // Deliberately nothing written to the check-in: an error here is a
+    // notification problem, not something the coach should read on the card.
     return res.status(200).json({ status: 'error', error: err.message });
   }
 }
 
 export const config = {
-  maxDuration: 60, // 60 seconds for AI analysis
+  maxDuration: 30, // notifications only since v20
 };

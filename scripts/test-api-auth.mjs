@@ -150,7 +150,7 @@ test('push-subscribe writes to the caller, not to a userId from the body', () =>
   assert.doesNotMatch(src, /const \{ userId, subscription \}/);
 });
 
-test('clients may not trigger paid analysis or speak as the coach', () => {
+test('clients may not reach anything but their own notification path', () => {
   const checkin = fs.readFileSync(path.join(API_DIR, 'process-checkin-background.mjs'), 'utf8');
   assert.match(checkin, /ctx\.user\.role !== 'coach'/);
   assert.match(checkin, /ownsCheckin\(supabase, ctx\.user\.id, checkinId\)/);
@@ -158,8 +158,24 @@ test('clients may not trigger paid analysis or speak as the coach', () => {
 
   const reply = fs.readFileSync(path.join(API_DIR, 'process-reply.mjs'), 'utf8');
   assert.match(reply, /ctx\.user\.role !== 'coach'/);
-  assert.match(reply, /reAnalyze \|\| replyFrom === 'coach'/);
+  assert.match(reply, /replyFrom === 'coach'/);
   assert.match(reply, /ownsCheckin\(supabase, ctx\.user\.id, checkinId\)/);
+});
+
+// --- v20: no AI analysis anywhere -------------------------------------------
+
+test('no endpoint talks to an AI provider any more', () => {
+  for (const file of fs.readdirSync(API_DIR).filter(f => f.endsWith('.mjs'))) {
+    const src = fs.readFileSync(path.join(API_DIR, file), 'utf8');
+    assert.doesNotMatch(src, /api\.anthropic\.com|api\.openai\.com/, `${file} must not call an AI provider`);
+    assert.doesNotMatch(src, /ANTHROPIC_API_KEY|OPENAI_API_KEY/, `${file} must not read an AI key`);
+    assert.doesNotMatch(src, /ai_analysis|conversation_analysis/, `${file} must not write analysis fields`);
+  }
+  // The notification path itself has to survive all of that.
+  const checkin = fs.readFileSync(path.join(API_DIR, 'process-checkin-background.mjs'), 'utf8');
+  assert.match(checkin, /sendNotifications\(checkin, clientName, mediaType\)/);
+  const reply = fs.readFileSync(path.join(API_DIR, 'process-reply.mjs'), 'utf8');
+  assert.match(reply, /sendPushToUser\(/);
 });
 
 // --- frontend sends the token ------------------------------------------------

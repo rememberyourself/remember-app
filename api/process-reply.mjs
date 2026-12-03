@@ -1,37 +1,11 @@
 import { sendPushToUser } from './_lib/push.mjs';
 import { getAdmin, requireAuth, ownsCheckin } from './_lib/auth.mjs';
-import { fetchMedia } from './_lib/r2.mjs';
 
 const supabase = getAdmin();
 
-const CONVERSATION_ANALYSIS_PROMPT = `You are an experienced men's work coach analyzing a coaching conversation thread. This includes the original check-in and follow-up replies between coach and client.
-
-Analyze the FULL conversation and return a JSON object with:
-- "keyPoints" (array of strings): key themes and developments across the conversation
-- "patterns" (array of strings): patterns emerging through the dialogue (shifts, resistance, openings, breakthroughs)
-- "suggestedQuestions" (array of strings): next coaching questions based on how the conversation evolved
-- "mood" (string): the client's evolving emotional state through the conversation
-- "conversationDynamic" (string): a brief assessment of the coaching dynamic (e.g. "deepening trust", "surface-level", "breakthrough moment", "resistance softening")
-
-Look at how the client responds to coaching input. Notice shifts between replies. Frame patterns without judgment.
-
-Return ONLY valid JSON, no markdown fences.`;
-
-async function transcribeMedia(fileBuffer, ext) {
-  ext = ext || 'webm';
-  const mimeMap = { webm: 'video/webm', mp4: 'video/mp4', m4a: 'audio/m4a', ogg: 'audio/ogg', wav: 'audio/wav', mp3: 'audio/mpeg' };
-  const mime = mimeMap[ext] || 'application/octet-stream';
-  const form = new FormData();
-  form.append('file', new Blob([fileBuffer], { type: mime }), `recording.${ext}`);
-  form.append('model', 'whisper-1');
-  const resp = await fetch('https://api.openai.com/v1/audio/transcriptions', {
-    method: 'POST',
-    headers: { 'Authorization': `Bearer ${process.env.OPENAI_API_KEY}` },
-    body: form,
-  });
-  if (!resp.ok) throw new Error(`Whisper error ${resp.status}`);
-  return (await resp.json()).text;
-}
+// v20: the conversation analysis is gone. This endpoint only delivers the
+// notifications for a new reply — no Whisper, no Anthropic, no error text
+// that ends up on the coach's check-in card.
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -41,15 +15,14 @@ export default async function handler(req, res) {
   const ctx = await requireAuth(req, res);
   if (!ctx) return;
 
-  const { checkinId, replyFrom, replyType, replyText, reAnalyze } = req.body || {};
+  const { checkinId, replyFrom, replyType, replyText } = req.body || {};
   if (!checkinId) {
     return res.status(400).json({ error: 'checkinId required' });
   }
 
-  // Clients: only their own thread, only as themselves, and no re-analysis
-  // (re-analysis is a paid call and belongs to the coach).
+  // Clients: only their own thread, and only as themselves.
   if (ctx.user.role !== 'coach') {
-    if (reAnalyze || replyFrom === 'coach') {
+    if (replyFrom === 'coach') {
       return res.status(403).json({ error: 'Coach role required' });
     }
     if (!(await ownsCheckin(supabase, ctx.user.id, checkinId))) {
@@ -58,14 +31,8 @@ export default async function handler(req, res) {
   }
 
   try {
-    // Re-analyze mode: skip notifications, just re-run conversation analysis
-    if (reAnalyze) {
-      console.log(`🔄 Re-analyzing conversation for ${checkinId}`);
-      // Jump straight to conversation analysis section below
-    }
-
     // 1. Telegram + Push notification when client replies
-    else if (replyFrom === 'client') {
+    if (replyFrom === 'client') {
       const { data: checkin } = await supabase.from('checkins').select('user_id').eq('id', checkinId).single();
       const { data: user } = await supabase.from('users').select('name').eq('id', checkin?.user_id).single();
       const clientName = user?.name || 'Unknown';
@@ -109,8 +76,7 @@ export default async function handler(req, res) {
       }
     }
 
-    // Push to client when the coach replies — BEFORE the AI analysis below,
-    // so the notification never depends on the analysis succeeding.
+    // 2. Push to the client when the coach replies
     else if (replyFrom === 'coach') {
       try {
         const { data: checkinRow } = await supabase.from('checkins').select('user_id').eq('id', checkinId).single();
@@ -127,89 +93,7 @@ export default async function handler(req, res) {
       }
     }
 
-    // 2. Conversation analysis
-    const { data: checkin } = await supabase.from('checkins').select('*').eq('id', checkinId).single();
-    if (!checkin) return res.status(200).json({ status: 'no checkin' });
-
-    const { data: replies } = await supabase
-      .from('replies').select('*').eq('checkin_id', checkinId).order('timestamp', { ascending: true });
-    if (!replies || replies.length < 1) return res.status(200).json({ status: 'no replies' });
-
-    let conversationText = '';
-    const existingAnalysis = checkin.ai_analysis || {};
-    let originalTranscript = existingAnalysis.transcript || checkin.text_note || '';
-
-    // If original check-in has video/audio but no transcript yet, transcribe it now
-    if (!originalTranscript && (checkin.media_type === 'video' || checkin.media_type === 'audio') && checkin.media_path) {
-      console.log(`📝 Original check-in has ${checkin.media_type} but no transcript, transcribing...`);
-      try {
-        const buf = await fetchMedia(checkin.media_path);
-        if (buf) {
-          originalTranscript = await transcribeMedia(buf, checkin.media_path.split('.').pop() || 'webm');
-          console.log(`✅ Original check-in transcribed (${originalTranscript.length} chars)`);
-        }
-      } catch (e) {
-        console.error(`⚠️ Failed to transcribe original check-in:`, e.message);
-        originalTranscript = `(${checkin.media_type} — transcription failed)`;
-      }
-    }
-
-    if (!originalTranscript) originalTranscript = '(no text)';
-    conversationText += `[CLIENT CHECK-IN]\n${originalTranscript}\n\n`;
-
-    if (checkin.coach_response) {
-      const cr = typeof checkin.coach_response === 'string' ? JSON.parse(checkin.coach_response) : checkin.coach_response;
-      if (cr.text) conversationText += `[COACH RESPONSE]\n${cr.text}\n\n`;
-    }
-
-    for (const reply of replies) {
-      const role = reply.from === 'client' ? 'CLIENT REPLY' : 'COACH REPLY';
-      let text = reply.text || '';
-
-      if ((reply.type === 'video' || reply.type === 'audio') && reply.media_path && !text) {
-        try {
-          const buf = await fetchMedia(reply.media_path);
-          if (buf) {
-            text = await transcribeMedia(buf, reply.media_path.split('.').pop() || 'webm');
-          }
-        } catch (e) {
-          text = `(${reply.type} — transcription failed)`;
-        }
-      }
-      conversationText += `[${role}]\n${text || '(no text)'}\n\n`;
-    }
-
-    if (conversationText.trim().length < 20) return res.status(200).json({ status: 'too short' });
-
-    const resp = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'x-api-key': process.env.ANTHROPIC_API_KEY,
-        'anthropic-version': '2023-06-01',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 2048,
-        system: CONVERSATION_ANALYSIS_PROMPT,
-        messages: [{ role: 'user', content: `Coaching conversation:\n\n${conversationText}` }],
-        temperature: 0.7,
-      }),
-    });
-
-    // Carry the provider's own message through — "Anthropic error 400" alone
-    // tells nobody whether it was the model id, the key or the request.
-    if (!resp.ok) throw new Error(`Anthropic error ${resp.status}: ${(await resp.text()).slice(0, 300)}`);
-    const data = await resp.json();
-    const content = data.content?.[0]?.text || '';
-    const cleaned = content.replace(/^```(?:json)?\s*/m, '').replace(/\s*```$/m, '').trim();
-    const analysis = JSON.parse(cleaned);
-
-    const convAnalysis = { ...analysis, replyCount: replies.length, timestamp: new Date().toISOString() };
-    await supabase.from('checkins').update({ conversation_analysis: convAnalysis }).eq('id', checkinId);
-    console.log(`✅ Conversation analysis saved for ${checkinId}`);
-
-    return res.status(200).json({ status: 'done', checkinId });
+    return res.status(200).json({ status: 'notified', checkinId });
   } catch (err) {
     console.error(`❌ process-reply error:`, err.message);
     return res.status(200).json({ status: 'error', error: err.message });
@@ -217,5 +101,5 @@ export default async function handler(req, res) {
 }
 
 export const config = {
-  maxDuration: 60,
+  maxDuration: 30, // notifications only since v20
 };

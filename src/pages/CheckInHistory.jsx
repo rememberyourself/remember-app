@@ -66,7 +66,7 @@ function ClientReplyForm({ checkinId, onSubmitted, onCancel }) {
   useEffect(() => {
     if (responseType === 'video' && !mediaBlob && !recording) {
       let cancelled = false;
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 24 } }, audio: false })
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', frameRate: { ideal: 24, max: 24 } }, audio: false })
         .then(stream => {
           if (cancelled) { stream.getTracks().forEach(t => t.stop()); return; }
           streamRef.current = stream;
@@ -83,7 +83,7 @@ function ClientReplyForm({ checkinId, onSubmitted, onCancel }) {
   const startRecording = useCallback(async (type) => {
     try {
       const constraints = type === 'video'
-        ? { video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 24 } }, audio: true }
+        ? { video: { facingMode: 'user', frameRate: { ideal: 24, max: 24 } }, audio: true }
         : { audio: true };
       const stream = await navigator.mediaDevices.getUserMedia(constraints);
       streamRef.current = stream;
@@ -94,7 +94,7 @@ function ClientReplyForm({ checkinId, onSubmitted, onCancel }) {
       const mimeType = type === 'video'
         ? (MediaRecorder.isTypeSupported('video/webm') ? 'video/webm' : 'video/mp4')
         : (MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4');
-      const recorder = new MediaRecorder(stream, { mimeType });
+      const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 1000000 });
       chunksRef.current = [];
       recorder.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
       recorder.onstop = () => {
@@ -168,9 +168,9 @@ function ClientReplyForm({ checkinId, onSubmitted, onCancel }) {
       ) : (
         <div className="space-y-3">
           {responseType === 'video' && (
-            <div className="relative rounded-xl overflow-hidden bg-black aspect-[4/3]">
-              <video ref={videoPreviewRef} className="w-full h-full object-cover" style={{ transform: 'scaleX(-1)' }} muted playsInline />
-              {mediaBlob && !recording && <video src={URL.createObjectURL(mediaBlob)} className="absolute inset-0 w-full h-full object-cover" controls />}
+            <div className="relative rounded-xl overflow-hidden bg-black aspect-[3/4]">
+              <video ref={videoPreviewRef} className="w-full h-full object-contain" style={{ transform: 'scaleX(-1)' }} muted playsInline />
+              {mediaBlob && !recording && <video src={URL.createObjectURL(mediaBlob)} className="absolute inset-0 w-full h-full object-contain" controls />}
             </div>
           )}
           {responseType === 'audio' && mediaBlob && !recording && (

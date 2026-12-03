@@ -79,8 +79,9 @@ export async function createCheckin({ userId, date, ratings, practices, mediaTyp
 
   const checkin = formatCheckin(data);
 
-  // AI analysis is triggered manually by coach via button
-  // But we still need to send notifications (Telegram + Coach Push)
+  // No AI analysis (removed in v20) — this call only sends the
+  // notifications (Telegram + coach push). `notifyOnly` is what keeps the
+  // endpoint from touching any analysis API.
   authFetch('/api/process-checkin-background', {
     method: 'POST',
     body: { checkinId: checkin.id, notifyOnly: true },
@@ -550,53 +551,12 @@ export async function subscribeToPush(userId, subscription) {
   });
 }
 
-// ===== AI ANALYSIS (Manual Trigger) =====
-
-export async function triggerAIAnalysis(checkinId) {
-  const response = await authFetch('/api/process-checkin-background', {
-    method: 'POST',
-    body: { checkinId },
-  });
-  return response.ok;
-}
-
-export async function triggerConversationAnalysis(checkinId) {
-  const response = await authFetch('/api/process-reply', {
-    method: 'POST',
-    body: { checkinId, reAnalyze: true },
-  });
-  return response.ok;
-}
-
-// ===== ANALYSIS =====
-
-export async function submitAnalysis(checkinId, analysis) {
-  if (analysis.retrigger) {
-    // Re-trigger AI analysis via serverless function
-    await authFetch('/api/process-checkin-background', {
-      method: 'POST',
-      body: { checkinId },
-    });
-    return { status: 'analysis re-triggered', checkinId };
-  }
-
-  const aiAnalysis = {
-    keyPoints: analysis.keyPoints || [],
-    mood: analysis.mood || '',
-    patterns: analysis.patterns || [],
-    suggestedQuestions: analysis.suggestedQuestions || [],
-    timestamp: new Date().toISOString(),
-  };
-
-  const { data, error } = await supabase
-    .from('checkins')
-    .update({ ai_analysis: aiAnalysis })
-    .eq('id', checkinId)
-    .select()
-    .single();
-  if (error) throw new Error(error.message);
-  return formatCheckin(data);
-}
+// ===== AI ANALYSIS — removed in v20 =====
+// The app does not call any analysis API any more (no Anthropic, no Whisper).
+// Check-ins are reviewed with a local script outside the app, so there is
+// nothing here to trigger and no error text to show.
+// `api/process-checkin-background` still exists, but the app only ever calls it
+// with `notifyOnly: true` (notifications), never for analysis.
 
 // ===== RESOURCES =====
 
@@ -690,8 +650,6 @@ function formatCheckin(row) {
     mediaType: row.media_type || 'none',
     textNote: row.text_note || '',
     mediaPath: row.media_path,
-    aiAnalysis: row.ai_analysis || null,
-    conversationAnalysis: row.conversation_analysis || null,
     coachResponse: row.coach_response || null,
     coachSeenAt: row.coach_seen_at || null,
     replies: row.replies || undefined,

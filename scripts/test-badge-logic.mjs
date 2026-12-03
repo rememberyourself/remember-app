@@ -101,17 +101,54 @@ test('CoachDashboard: red dot comes from unseenCount', () => {
   assert.doesNotMatch(src, /client\.hasNewCheckins &&/, 'hasNewCheckins was the unresponded flag');
 });
 
-test('ClientDetail: the reply area is NOT hidden behind the Details toggle', () => {
+test('ClientDetail: the reply area is visible without any toggle', () => {
   const src = readFileSync(new URL('../src/pages/ClientDetail.jsx', import.meta.url), 'utf8');
-  const always = src.indexOf('Coach Response Thread — always visible');
-  assert.ok(always > 0, 'the always-visible reply block must exist');
-  const toggleStart = src.indexOf('{isExpanded && (');
-  assert.ok(toggleStart > 0 && toggleStart < always, 'Details toggle comes first');
-  const collapsible = src.slice(toggleStart, always);
-  assert.doesNotMatch(collapsible, /CoachResponseForm/, 'reply form must not sit inside the toggle');
-  assert.doesNotMatch(collapsible, /CoachResponseDisplay/, 'reply thread must not sit inside the toggle');
+  assert.ok(src.indexOf('Coach Response Thread — always visible') > 0, 'the reply block must exist');
+  // v20 removed the Details toggle together with the analysis panels that were
+  // the only thing behind it — nothing on a check-in card may hide again.
+  assert.doesNotMatch(src, /isExpanded/, 'no collapsible section on the check-in card');
+  assert.doesNotMatch(src, /expandedCheckin/, 'no expand state either');
   // Opening a client marks their check-ins read.
   assert.match(src, /markClientCheckinsSeen\(id\)/);
+});
+
+// --- v20: AI analysis gone from the frontend --------------------------------
+
+test('no AI analysis panel, trigger or error text in the app', () => {
+  for (const f of ['../src/pages/ClientDetail.jsx', '../src/pages/ClientDashboard.jsx',
+                   '../src/pages/CheckInHistory.jsx', '../src/utils/api.js']) {
+    const src = readFileSync(new URL(f, import.meta.url), 'utf8');
+    assert.doesNotMatch(src, /AIAnalysisDisplay|ConversationAnalysisDisplay/, `${f}: panel gone`);
+    assert.doesNotMatch(src, /triggerAIAnalysis|triggerConversationAnalysis/, `${f}: trigger gone`);
+    assert.doesNotMatch(src, /AI Analysis|Retry analysis|Analysis failed/, `${f}: no analysis text`);
+    assert.doesNotMatch(src, /reAnalyze/, `${f}: no re-analysis request`);
+  }
+  // The one remaining call to the endpoint must stay a pure notification.
+  const api = readFileSync(new URL('../src/utils/api.js', import.meta.url), 'utf8');
+  const call = api.slice(api.indexOf("authFetch('/api/process-checkin-background'"));
+  assert.match(call.slice(0, 200), /notifyOnly: true/, 'check-in only ever notifies');
+});
+
+// --- v20: video aspect ratio -------------------------------------------------
+
+test('recording never pins width AND height (that is what stretched the video)', () => {
+  for (const f of ['../src/pages/CheckIn.jsx', '../src/pages/ClientDetail.jsx',
+                   '../src/pages/ClientDashboard.jsx', '../src/pages/CheckInHistory.jsx']) {
+    const src = readFileSync(new URL(f, import.meta.url), 'utf8');
+    assert.doesNotMatch(src, /width: \{[^}]*\}, height: \{/, `${f}: a fixed width+height pair makes WebKit stretch the frame into it`);
+    assert.doesNotMatch(src, /object-cover/, `${f}: a camera preview must not crop or stretch`);
+  }
+});
+
+test('VideoPlayer scales to fit, never to fill', () => {
+  const src = readFileSync(new URL('../src/components/VideoPlayer.jsx', import.meta.url), 'utf8');
+  const players = src.split('<video\n').slice(1);  // the JSX elements, not the doc comment
+  assert.equal(players.length, 2, 'thumbnail + playback element');
+  for (const p of players) {
+    const tag = p.slice(0, p.indexOf('/>'));
+    assert.match(tag, /objectFit: 'contain'/, 'must letterbox, not stretch');
+    assert.doesNotMatch(tag, /aspect-video|aspect-\[/, 'must not force an aspect ratio on the video');
+  }
 });
 
 test('migration 004 adds the read-state column, additively', () => {

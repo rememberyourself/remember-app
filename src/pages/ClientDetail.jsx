@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getClientDetail, submitCoachResponse, submitReply, getResources, uploadResource, deleteResource, uploadWithProgress, triggerAIAnalysis, triggerConversationAnalysis, markCoachCheckinsSeen, markClientCheckinsSeen, refreshCoachBadge } from '../utils/api';
+import { getClientDetail, submitCoachResponse, submitReply, getResources, uploadResource, deleteResource, uploadWithProgress, markCoachCheckinsSeen, markClientCheckinsSeen, refreshCoachBadge } from '../utils/api';
 import { useMediaUrls } from '../utils/mediaUrl';
 import VideoPlayer from '../components/VideoPlayer';
 import { uploadMediaDirect } from '../utils/uploadMedia';
@@ -88,7 +88,7 @@ function CoachResponseForm({ checkinId, onSubmitted, onCancel }) {
   useEffect(() => {
     if (responseType === 'video' && !mediaBlob && !recording) {
       let cancelled = false;
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 24 } }, audio: false })
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', frameRate: { ideal: 24, max: 24 } }, audio: false })
         .then(stream => {
           if (cancelled) { stream.getTracks().forEach(t => t.stop()); return; }
           streamRef.current = stream;
@@ -114,7 +114,7 @@ function CoachResponseForm({ checkinId, onSubmitted, onCancel }) {
         } catch {}
       } else {
         const constraints = type === 'video'
-          ? { video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 24 } }, audio: true }
+          ? { video: { facingMode: 'user', frameRate: { ideal: 24, max: 24 } }, audio: true }
           : { audio: true };
         stream = await navigator.mediaDevices.getUserMedia(constraints);
         streamRef.current = stream;
@@ -227,10 +227,10 @@ function CoachResponseForm({ checkinId, onSubmitted, onCancel }) {
       ) : (
         <div className="space-y-3">
           {responseType === 'video' && (
-            <div className="relative rounded-xl overflow-hidden bg-black aspect-[4/3]">
-              <video ref={videoPreviewRef} className="w-full h-full object-cover" style={{ transform: 'scaleX(-1)' }} muted playsInline />
+            <div className="relative rounded-xl overflow-hidden bg-black aspect-[3/4]">
+              <video ref={videoPreviewRef} className="w-full h-full object-contain" style={{ transform: 'scaleX(-1)' }} muted playsInline />
               {mediaBlob && !recording && mediaBlobUrl && (
-                <video src={mediaBlobUrl} className="absolute inset-0 w-full h-full object-cover" controls />
+                <video src={mediaBlobUrl} className="absolute inset-0 w-full h-full object-contain" controls />
               )}
             </div>
           )}
@@ -348,7 +348,7 @@ function CoachReplyForm({ checkinId, onSubmitted, onCancel }) {
   useEffect(() => {
     if (responseType === 'video' && !mediaBlob && !recording) {
       let cancelled = false;
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 24 } }, audio: false })
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', frameRate: { ideal: 24, max: 24 } }, audio: false })
         .then(stream => {
           if (cancelled) { stream.getTracks().forEach(t => t.stop()); return; }
           streamRef.current = stream;
@@ -376,7 +376,7 @@ function CoachReplyForm({ checkinId, onSubmitted, onCancel }) {
         }
       } else {
         const constraints = type === 'video'
-          ? { video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 24 } }, audio: true }
+          ? { video: { facingMode: 'user', frameRate: { ideal: 24, max: 24 } }, audio: true }
           : { audio: true };
         stream = await navigator.mediaDevices.getUserMedia(constraints);
         streamRef.current = stream;
@@ -456,9 +456,9 @@ function CoachReplyForm({ checkinId, onSubmitted, onCancel }) {
       ) : (
         <div className="space-y-3">
           {responseType === 'video' && (
-            <div className="relative rounded-xl overflow-hidden bg-black aspect-[4/3]">
-              <video ref={videoPreviewRef} className="w-full h-full object-cover" style={{ transform: 'scaleX(-1)' }} muted playsInline />
-              {mediaBlob && !recording && mediaBlobUrl && <video src={mediaBlobUrl} className="absolute inset-0 w-full h-full object-cover" controls />}
+            <div className="relative rounded-xl overflow-hidden bg-black aspect-[3/4]">
+              <video ref={videoPreviewRef} className="w-full h-full object-contain" style={{ transform: 'scaleX(-1)' }} muted playsInline />
+              {mediaBlob && !recording && mediaBlobUrl && <video src={mediaBlobUrl} className="absolute inset-0 w-full h-full object-contain" controls />}
             </div>
           )}
           {responseType === 'audio' && mediaBlobUrl && !recording && (
@@ -537,265 +537,6 @@ function CoachResponseDisplay({ checkin, onReloadClient, respondingTo, setRespon
         >
           <img src="/icons/reply2-flipped.png" alt="" className="w-6 h-6 inline mr-1" /> Nachricht schreiben
         </button>
-      )}
-    </div>
-  );
-}
-
-// ===== AI Analysis Display =====
-function AIAnalysisDisplay({ analysis, checkinId, onRetrigger }) {
-  const [triggering, setTriggering] = useState(false);
-  
-  const handleTrigger = async () => {
-    if (triggering) return;
-    setTriggering(true);
-    try {
-      await onRetrigger(checkinId);
-    } finally {
-      // Keep loading state — will resolve when polling picks up the processing state
-      setTimeout(() => setTriggering(false), 30000);
-    }
-  };
-
-  // No analysis yet — show button to trigger
-  if (!analysis) {
-    return (
-      <div className="mt-3">
-        {onRetrigger && (
-          <button 
-            onClick={handleTrigger}
-            disabled={triggering}
-            className="w-full py-2.5 px-4 bg-forest-800/60 rounded-xl border border-forest-600/30 hover:border-gold-500/30 transition-all flex items-center justify-center gap-2 group disabled:opacity-50"
-          >
-            <span className={`text-lg ${triggering ? 'animate-spin' : 'group-hover:scale-110'} transition-transform`}>🤖</span>
-            <span className="text-earth-400 text-sm font-medium group-hover:text-gold-500 transition-colors">
-              {triggering ? 'Analysiere...' : 'AI Analyse'}
-            </span>
-          </button>
-        )}
-      </div>
-    );
-  }
-
-  // Processing state
-  if (analysis.status === 'processing') {
-    return (
-      <div className="mt-3 bg-forest-800/60 rounded-xl p-4 border border-forest-600/30">
-        <div className="flex items-center gap-2 mb-3">
-          <span className="text-lg animate-spin">🤖</span>
-          <h4 className="text-earth-400 text-xs uppercase tracking-wider font-medium">AI Analysis</h4>
-        </div>
-        <div className="space-y-3 opacity-50">
-          <div className="h-3 bg-forest-700 rounded w-3/4 animate-pulse" />
-          <div className="h-3 bg-forest-700 rounded w-1/2 animate-pulse" />
-        </div>
-        <p className="text-earth-600 text-xs mt-3 italic">Processing... this may take a minute.</p>
-      </div>
-    );
-  }
-
-  // Error state
-  if (analysis.status === 'error' || analysis.error) {
-    return (
-      <div className="mt-3 bg-forest-800/60 rounded-xl p-4 border border-red-500/30">
-        <div className="flex items-center gap-2 mb-2">
-          <span className="text-lg">🤖</span>
-          <h4 className="text-earth-400 text-xs uppercase tracking-wider font-medium">AI Analysis</h4>
-        </div>
-        <p className="text-red-400/80 text-xs">Analysis failed: {analysis.error || 'unknown error'}</p>
-        {onRetrigger && (
-          <button onClick={() => onRetrigger(checkinId)} className="mt-2 text-gold-500/70 text-xs hover:text-gold-500 transition-colors">
-            🔄 Retry analysis
-          </button>
-        )}
-      </div>
-    );
-  }
-
-  // Skipped state
-  if (analysis.status === 'skipped') {
-    return (
-      <div className="mt-3 bg-forest-800/60 rounded-xl p-4 border border-forest-600/30">
-        <div className="flex items-center gap-2 mb-2">
-          <span className="text-lg">🤖</span>
-          <h4 className="text-earth-400 text-xs uppercase tracking-wider font-medium">AI Analysis</h4>
-        </div>
-        <p className="text-earth-600 text-xs italic">Skipped — not enough content to analyze.</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="mt-3 bg-forest-800/60 rounded-xl p-4 border border-forest-600/30">
-      <div className="flex items-center gap-2 mb-4">
-        <span className="text-lg">🤖</span>
-        <h4 className="text-earth-400 text-xs uppercase tracking-wider font-medium">AI Analysis</h4>
-        <span className="text-earth-700 text-[10px] ml-auto">
-          {new Date(analysis.timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-        </span>
-      </div>
-
-      {/* Mood Assessment */}
-      {analysis.mood && (
-        <div className="mb-3">
-          <span className="text-earth-500 text-[10px] uppercase tracking-wider">Mood</span>
-          <p className="text-warm-white text-sm mt-0.5">{analysis.mood}</p>
-        </div>
-      )}
-
-      {/* Key Points */}
-      {analysis.keyPoints?.length > 0 && (
-        <div className="mb-3">
-          <span className="text-earth-500 text-[10px] uppercase tracking-wider">Key Points</span>
-          <ul className="mt-1 space-y-1">
-            {analysis.keyPoints.map((point, i) => (
-              <li key={i} className="text-earth-300 text-sm flex items-start gap-2">
-                <span className="text-gold-500/70 mt-0.5 text-xs">•</span>
-                <span>{point}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* Patterns & Themes */}
-      {analysis.patterns?.length > 0 && (
-        <div className="mb-3">
-          <span className="text-earth-500 text-[10px] uppercase tracking-wider">Patterns & Themes</span>
-          <div className="flex flex-wrap gap-1.5 mt-1">
-            {analysis.patterns.map((pattern, i) => (
-              <span key={i} className="bg-forest-700/60 text-earth-400 text-xs px-2.5 py-1 rounded-full border border-forest-600/30">
-                {pattern}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Suggested Follow-up Questions */}
-      {analysis.suggestedQuestions?.length > 0 && (
-        <div>
-          <span className="text-earth-500 text-[10px] uppercase tracking-wider">Suggested Questions</span>
-          <ul className="mt-1 space-y-1">
-            {analysis.suggestedQuestions.map((q, i) => (
-              <li key={i} className="text-earth-400 text-sm flex items-start gap-2">
-                <span className="text-gold-500/50 mt-0.5 text-xs">?</span>
-                <span className="italic">{q}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ConversationAnalysisDisplay({ analysis, checkinId, hasReplies, onRetrigger }) {
-  const [triggering, setTriggering] = useState(false);
-  
-  const handleTrigger = async () => {
-    if (triggering) return;
-    setTriggering(true);
-    try {
-      if (onRetrigger) await onRetrigger(checkinId);
-    } finally {
-      setTimeout(() => setTriggering(false), 30000);
-    }
-  };
-
-  // Show trigger button if there are replies but no analysis yet
-  if (!analysis && hasReplies) {
-    return (
-      <div className="mt-3">
-        <button 
-          onClick={handleTrigger}
-          disabled={triggering}
-          className="w-full py-2.5 px-4 bg-forest-800/60 rounded-xl border border-gold-500/20 hover:border-gold-500/40 transition-all flex items-center justify-center gap-2 group disabled:opacity-50"
-        >
-          <span className={`text-lg ${triggering ? 'animate-spin' : 'group-hover:scale-110'} transition-transform`}>💬</span>
-          <span className="text-earth-400 text-sm font-medium group-hover:text-gold-500 transition-colors">
-            {triggering ? 'Analysiere Gespräch...' : 'Gespräch analysieren'}
-          </span>
-        </button>
-      </div>
-    );
-  }
-
-  if (!analysis) return null;
-
-  return (
-    <div className="mt-3 bg-forest-800/60 rounded-xl p-4 border border-gold-500/20">
-      <div className="flex items-center gap-2 mb-4">
-        <span className="text-lg">💬</span>
-        <h4 className="text-gold-500 text-xs uppercase tracking-wider font-medium">Conversation Analysis</h4>
-        <span className="text-earth-700 text-[10px] ml-auto">
-          {analysis.replyCount} {analysis.replyCount === 1 ? 'reply' : 'replies'}
-        </span>
-        {onRetrigger && (
-          <button onClick={handleTrigger} disabled={triggering} className="text-earth-600 hover:text-gold-500 text-xs transition-colors">
-            {triggering ? '⏳' : '🔄'}
-          </button>
-        )}
-      </div>
-
-      {/* Conversation Dynamic */}
-      {analysis.conversationDynamic && (
-        <div className="mb-3 bg-gold-500/10 rounded-lg px-3 py-2 border border-gold-500/20">
-          <span className="text-earth-500 text-[10px] uppercase tracking-wider">Dynamic</span>
-          <p className="text-warm-white text-sm mt-0.5">{analysis.conversationDynamic}</p>
-        </div>
-      )}
-
-      {/* Mood */}
-      {analysis.mood && (
-        <div className="mb-3">
-          <span className="text-earth-500 text-[10px] uppercase tracking-wider">Evolving Mood</span>
-          <p className="text-warm-white text-sm mt-0.5">{analysis.mood}</p>
-        </div>
-      )}
-
-      {/* Key Points */}
-      {analysis.keyPoints?.length > 0 && (
-        <div className="mb-3">
-          <span className="text-earth-500 text-[10px] uppercase tracking-wider">Key Themes</span>
-          <ul className="mt-1 space-y-1">
-            {analysis.keyPoints.map((point, i) => (
-              <li key={i} className="text-earth-300 text-sm flex items-start gap-2">
-                <span className="text-gold-500/70 mt-0.5 text-xs">•</span>
-                <span>{point}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* Patterns */}
-      {analysis.patterns?.length > 0 && (
-        <div className="mb-3">
-          <span className="text-earth-500 text-[10px] uppercase tracking-wider">Emerging Patterns</span>
-          <div className="flex flex-wrap gap-1.5 mt-1">
-            {analysis.patterns.map((p, i) => (
-              <span key={i} className="bg-gold-500/10 text-gold-400 text-xs px-2.5 py-1 rounded-full border border-gold-500/20">
-                {p}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Suggested Questions */}
-      {analysis.suggestedQuestions?.length > 0 && (
-        <div>
-          <span className="text-earth-500 text-[10px] uppercase tracking-wider">Next Questions</span>
-          <ul className="mt-1 space-y-1">
-            {analysis.suggestedQuestions.map((q, i) => (
-              <li key={i} className="text-earth-400 text-sm flex items-start gap-2">
-                <span className="text-gold-500/50 mt-0.5 text-xs">?</span>
-                <span className="italic">{q}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
       )}
     </div>
   );
@@ -932,7 +673,6 @@ export default function ClientDetail() {
   const [client, setClient] = useState(null);
   const [tab, setTab] = useState('overview');
   const [respondingTo, setRespondingTo] = useState(null);
-  const [expandedCheckin, setExpandedCheckin] = useState(null);
   // Which check-ins were still unread when this page was opened. Needed because
   // opening the page marks them read — without the snapshot the NEW chip would
   // vanish on the next 15s poll.
@@ -957,29 +697,6 @@ export default function ClientDetail() {
     }).catch(() => {});
   };
 
-  const handleRetriggerAnalysis = async (checkinId) => {
-    try {
-      await triggerAIAnalysis(checkinId);
-      setTimeout(loadClient, 2000);
-    } catch {}
-  };
-
-  const handleRetriggerConversationAnalysis = async (checkinId) => {
-    try {
-      await triggerConversationAnalysis(checkinId);
-      setTimeout(loadClient, 3000);
-    } catch {}
-  };
-
-  // Auto-refresh: poll for pending analyses every 15s
-  useEffect(() => {
-    const hasPending = client?.checkins?.some(c =>
-      !c.aiAnalysis || c.aiAnalysis?.status === 'processing'
-    );
-    if (!hasPending) return;
-    const interval = setInterval(loadClient, 15000);
-    return () => clearInterval(interval);
-  }, [client]);
 
   useEffect(() => {
     // loadClient() refills the snapshot for the new client; no reset needed here.
@@ -1149,7 +866,6 @@ export default function ClientDetail() {
         {tab === 'checkins' && (
           <div className="space-y-3 animate-fade-in">
             {client.checkins?.map((c, i) => {
-              const isExpanded = expandedCheckin === c.id;
               const hasResponse = !!c.coachResponse;
               const wasUnseen = unseenAtLoad.has(c.id);
               return (
@@ -1175,18 +891,6 @@ export default function ClientDetail() {
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-2">
-{/* media type removed */}
-                      <button
-                        onClick={() => setExpandedCheckin(isExpanded ? null : c.id)}
-                        className="flex items-center gap-1 text-gold-500 hover:text-gold-400 transition-colors text-xs uppercase tracking-wider"
-                      >
-                        Details
-                        <svg className={`w-6 h-6 transition-transform ${isExpanded ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M19 9l-7 7-7-7" />
-                        </svg>
-                      </button>
-                    </div>
                   </div>
                   <div className="grid grid-cols-5 gap-2 mb-3">
                     {Object.entries(RATING_LABELS).map(([key, label]) => (
@@ -1211,23 +915,8 @@ export default function ClientDetail() {
                     <AudioPlayer mediaKey={c.mediaPath} className="mt-3" />
                   )}
 
-                  {/* Analysis panels sit behind the Details toggle. The reply
-                      area below does NOT — it used to, and a coach who never
-                      found the small chevron had no way to answer at all. */}
-                  {isExpanded && (
-                    <div className="mt-4 pt-4 border-t border-forest-700/50 animate-fade-in">
-                      {/* AI Analysis */}
-                      <AIAnalysisDisplay analysis={c.aiAnalysis} checkinId={c.id} onRetrigger={handleRetriggerAnalysis} />
-
-                      {/* Conversation Analysis (shows after replies exist) */}
-                      <ConversationAnalysisDisplay 
-                        analysis={c.conversationAnalysis} 
-                        checkinId={c.id}
-                        hasReplies={(c.replies?.length || 0) > 0}
-                        onRetrigger={handleRetriggerConversationAnalysis}
-                      />
-                    </div>
-                  )}
+                  {/* No AI panels any more (v20): the review runs in a local
+                      script, so the app never calls an analysis API. */}
 
                   {/* Coach Response Thread — always visible */}
                   <div className="mt-4 pt-4 border-t border-forest-700/50">

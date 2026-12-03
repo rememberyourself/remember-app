@@ -7,6 +7,10 @@ import { useMediaUrl } from '../utils/mediaUrl';
  * Uses browser's native <video> element with preload="metadata" + #t=0.001
  * to show the first frame as a thumbnail. No canvas needed (avoids CORS issues).
  * On play: streams directly from R2 (supports range requests).
+ *
+ * Aspect ratio: the box never forces one. `object-contain` plus a height cap
+ * means a portrait selfie stays portrait (black bars left and right) and a
+ * landscape clip stays landscape — nothing is ever stretched to fit.
  */
 export default function VideoPlayer({ mediaKey, src, className = '', onEnded, ...props }) {
   // Preferred use: pass the stored object key via mediaKey; the signed URL is
@@ -69,7 +73,8 @@ export default function VideoPlayer({ mediaKey, src, className = '', onEnded, ..
           onLoadedData={() => setThumbnailLoaded(true)}
           onError={() => setThumbnailLoaded(true)}
           className="w-full rounded-lg"
-          style={{ transform: 'translateZ(0)', opacity: thumbnailLoaded ? 0.85 : 0 }}
+          style={{ transform: 'translateZ(0)', opacity: thumbnailLoaded ? 0.85 : 0,
+                   objectFit: 'contain', maxHeight: '70vh' }}
         />
         {/* Dark fallback while thumbnail loads */}
         {!thumbnailLoaded && (
@@ -100,7 +105,7 @@ export default function VideoPlayer({ mediaKey, src, className = '', onEnded, ..
         onError={() => setError(true)}
         onEnded={onEnded}
         className="w-full rounded-lg"
-        style={{ transform: 'translateZ(0)' }}
+        style={{ transform: 'translateZ(0)', objectFit: 'contain', maxHeight: '70vh' }}
         {...props}
       />
     </div>

@@ -119,7 +119,7 @@ export default function CheckIn() {
           let stream;
           try {
             stream = await navigator.mediaDevices.getUserMedia({ 
-              video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, 
+              video: { facingMode: 'user', frameRate: { ideal: 24, max: 24 } }, 
               audio: false 
             });
           } catch {
@@ -158,7 +158,7 @@ export default function CheckIn() {
       } else if (type === 'video') {
         try {
           stream = await navigator.mediaDevices.getUserMedia({ 
-            video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, 
+            video: { facingMode: 'user', frameRate: { ideal: 24, max: 24 } }, 
             audio: true 
           });
         } catch {
@@ -341,10 +341,10 @@ export default function CheckIn() {
                 )}
 
                 {mediaType === 'video' && !needsNativeCamera && (
-                  <div className="relative rounded-xl overflow-hidden bg-black aspect-[4/3]">
-                    <video ref={videoPreviewRef} className="w-full h-full object-cover" style={{ transform: 'scaleX(-1)' }} muted playsInline autoPlay />
+                  <div className="relative rounded-xl overflow-hidden bg-black aspect-[3/4]">
+                    <video ref={videoPreviewRef} className="w-full h-full object-contain" style={{ transform: 'scaleX(-1)' }} muted playsInline autoPlay />
                     {mediaBlobUrl && !recording && (
-                      <video src={mediaBlobUrl} className="absolute inset-0 w-full h-full object-cover" controls />
+                      <video src={mediaBlobUrl} className="absolute inset-0 w-full h-full object-contain" controls />
                     )}
                   </div>
                 )}
