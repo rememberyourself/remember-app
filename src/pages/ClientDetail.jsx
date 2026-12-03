@@ -4,6 +4,7 @@ import { getClientDetail, submitCoachResponse, submitReply, getResources, upload
 import { useMediaUrls } from '../utils/mediaUrl';
 import VideoPlayer from '../components/VideoPlayer';
 import { uploadMediaDirect } from '../utils/uploadMedia';
+import { openCamera, startRecording as startMediaRecording } from '../utils/recordMedia';
 import NavBar from '../components/NavBar';
 import Footer from '../components/Footer';
 import AudioPlayer from '../components/AudioPlayer';
@@ -71,7 +72,6 @@ function CoachResponseForm({ checkinId, onSubmitted, onCancel }) {
   const mediaRecorderRef = useRef(null);
   const streamRef = useRef(null);
   const videoPreviewRef = useRef(null);
-  const chunksRef = useRef([]);
 
   // Stable blob URL — prevents video flicker during upload progress updates
   useEffect(() => {
@@ -88,7 +88,7 @@ function CoachResponseForm({ checkinId, onSubmitted, onCancel }) {
   useEffect(() => {
     if (responseType === 'video' && !mediaBlob && !recording) {
       let cancelled = false;
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', frameRate: { ideal: 24, max: 24 } }, audio: false })
+      openCamera()
         .then(stream => {
           if (cancelled) { stream.getTracks().forEach(t => t.stop()); return; }
           streamRef.current = stream;
@@ -104,46 +104,15 @@ function CoachResponseForm({ checkinId, onSubmitted, onCancel }) {
 
   const startRecording = useCallback(async (type) => {
     try {
-      let stream;
-      if (type === 'video' && streamRef.current) {
-        // Reuse existing preview stream and add audio track to avoid flicker
-        stream = streamRef.current;
-        try {
-          const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          audioStream.getAudioTracks().forEach(t => stream.addTrack(t));
-        } catch {}
-      } else {
-        const constraints = type === 'video'
-          ? { video: { facingMode: 'user', frameRate: { ideal: 24, max: 24 } }, audio: true }
-          : { audio: true };
-        stream = await navigator.mediaDevices.getUserMedia(constraints);
-        streamRef.current = stream;
-        if (type === 'video' && videoPreviewRef.current) {
-          videoPreviewRef.current.srcObject = stream;
-          videoPreviewRef.current.play();
-        }
-      }
-
-      const mimeType = type === 'video'
-        ? (MediaRecorder.isTypeSupported('video/webm') ? 'video/webm' : 'video/mp4')
-        : (MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4');
-
-      const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 500000 });
-      chunksRef.current = [];
-
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunksRef.current.push(e.data);
-      };
-
-      recorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: mimeType });
-        setMediaBlob(blob);
-        stream.getTracks().forEach(t => t.stop());
-        if (videoPreviewRef.current) videoPreviewRef.current.srcObject = null;
-      };
-
-      mediaRecorderRef.current = recorder;
-      recorder.start(1000);
+      // Shared recorder (utils/recordMedia): records what the preview shows, upright.
+      mediaRecorderRef.current = await startMediaRecording({
+        type,
+        previewEl: videoPreviewRef.current,
+        previewStream: streamRef.current,
+        videoBitsPerSecond: 500000,
+        onStop: setMediaBlob,
+      });
+      streamRef.current = null;
       setRecording(true);
     } catch {
       alert('Could not access camera/microphone. Please allow permissions.');
@@ -331,7 +300,6 @@ function CoachReplyForm({ checkinId, onSubmitted, onCancel }) {
   const mediaRecorderRef = useRef(null);
   const streamRef = useRef(null);
   const videoPreviewRef = useRef(null);
-  const chunksRef = useRef([]);
 
   // Stable blob URL — prevents video flicker during re-renders
   useEffect(() => {
@@ -348,7 +316,7 @@ function CoachReplyForm({ checkinId, onSubmitted, onCancel }) {
   useEffect(() => {
     if (responseType === 'video' && !mediaBlob && !recording) {
       let cancelled = false;
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', frameRate: { ideal: 24, max: 24 } }, audio: false })
+      openCamera()
         .then(stream => {
           if (cancelled) { stream.getTracks().forEach(t => t.stop()); return; }
           streamRef.current = stream;
@@ -364,40 +332,19 @@ function CoachReplyForm({ checkinId, onSubmitted, onCancel }) {
 
   const startRecording = useCallback(async (type) => {
     try {
-      let stream;
-      if (type === 'video' && streamRef.current) {
-        // Reuse existing preview stream and add audio track to avoid flicker
-        stream = streamRef.current;
-        try {
-          const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          audioStream.getAudioTracks().forEach(t => stream.addTrack(t));
-        } catch {
-          // If audio fails, record without audio
-        }
-      } else {
-        const constraints = type === 'video'
-          ? { video: { facingMode: 'user', frameRate: { ideal: 24, max: 24 } }, audio: true }
-          : { audio: true };
-        stream = await navigator.mediaDevices.getUserMedia(constraints);
-        streamRef.current = stream;
-        if (type === 'video' && videoPreviewRef.current) { videoPreviewRef.current.srcObject = stream; videoPreviewRef.current.play(); }
-      }
-      const mimeType = type === 'video'
-        ? (MediaRecorder.isTypeSupported('video/webm') ? 'video/webm' : 'video/mp4')
-        : (MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4');
-      const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 500000 });
-      chunksRef.current = [];
-      recorder.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
-      recorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: mimeType });
-        setMediaBlob(blob);
-        stream.getTracks().forEach(t => t.stop());
-        if (videoPreviewRef.current) videoPreviewRef.current.srcObject = null;
-      };
-      mediaRecorderRef.current = recorder;
-      recorder.start(1000);
+      // Shared recorder (utils/recordMedia): records what the preview shows, upright.
+      mediaRecorderRef.current = await startMediaRecording({
+        type,
+        previewEl: videoPreviewRef.current,
+        previewStream: streamRef.current,
+        videoBitsPerSecond: 500000,
+        onStop: setMediaBlob,
+      });
+      streamRef.current = null;
       setRecording(true);
-    } catch { alert('Could not access camera/microphone.'); }
+    } catch {
+      alert('Could not access camera/microphone.');
+    }
   }, []);
 
   const stopRecording = () => {

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { createCheckin as createCheckinApi, addCustomPractice, getProfile } from '../utils/api';
 import { uploadMediaDirect } from '../utils/uploadMedia';
+import { openCamera, startRecording as startMediaRecording } from '../utils/recordMedia';
 import NavBar from '../components/NavBar';
 import Footer from '../components/Footer';
 
@@ -54,7 +55,6 @@ export default function CheckIn() {
   const mediaRecorderRef = useRef(null);
   const streamRef = useRef(null);
   const videoPreviewRef = useRef(null);
-  const chunksRef = useRef([]);
 
   // Stable blob URL — prevents video flicker during upload progress updates
   useEffect(() => {
@@ -115,18 +115,9 @@ export default function CheckIn() {
       
       const startPreview = async () => {
         try {
-          // Try with ideal constraints first
-          let stream;
-          try {
-            stream = await navigator.mediaDevices.getUserMedia({ 
-              video: { facingMode: 'user', frameRate: { ideal: 24, max: 24 } }, 
-              audio: false 
-            });
-          } catch {
-            // Fallback: simplest possible constraints (fixes some iOS devices)
-            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-          }
-          
+          // Ideal constraints first, plainest request as fallback (some iOS devices)
+          const stream = await openCamera();
+
           if (cancelled) { stream.getTracks().forEach(t => t.stop()); return; }
           streamRef.current = stream;
           if (videoPreviewRef.current) {
@@ -147,55 +138,17 @@ export default function CheckIn() {
 
   const startRecording = useCallback(async (type) => {
     try {
-      let stream;
-      if (type === 'video' && streamRef.current) {
-        // Reuse existing preview stream, just add audio track (no flicker)
-        stream = streamRef.current;
-        try {
-          const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          audioStream.getAudioTracks().forEach(t => stream.addTrack(t));
-        } catch {}
-      } else if (type === 'video') {
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({ 
-            video: { facingMode: 'user', frameRate: { ideal: 24, max: 24 } }, 
-            audio: true 
-          });
-        } catch {
-          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-        }
-        streamRef.current = stream;
-        if (videoPreviewRef.current) {
-          videoPreviewRef.current.srcObject = stream;
-          videoPreviewRef.current.play();
-        }
-      } else {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        streamRef.current = stream;
-      }
-
-      const mimeType = type === 'video'
-        ? (MediaRecorder.isTypeSupported('video/webm') ? 'video/webm' : 'video/mp4')
-        : (MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4');
-
-      const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 500000 });
-      chunksRef.current = [];
-      
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunksRef.current.push(e.data);
-      };
-      
-      recorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: mimeType });
-        setMediaBlob(blob);
-        stream.getTracks().forEach(t => t.stop());
-        if (videoPreviewRef.current) videoPreviewRef.current.srcObject = null;
-      };
-
-      mediaRecorderRef.current = recorder;
-      recorder.start(1000);
+      // Shared recorder (utils/recordMedia): records what the preview shows, upright.
+      mediaRecorderRef.current = await startMediaRecording({
+        type,
+        previewEl: videoPreviewRef.current,
+        previewStream: streamRef.current,
+        videoBitsPerSecond: 500000,
+        onStop: setMediaBlob,
+      });
+      streamRef.current = null;
       setRecording(true);
-    } catch (err) {
+    } catch {
       alert('Could not access camera/microphone. Please allow permissions.');
     }
   }, []);

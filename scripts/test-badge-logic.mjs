@@ -133,7 +133,8 @@ test('no AI analysis panel, trigger or error text in the app', () => {
 
 test('recording never pins width AND height (that is what stretched the video)', () => {
   for (const f of ['../src/pages/CheckIn.jsx', '../src/pages/ClientDetail.jsx',
-                   '../src/pages/ClientDashboard.jsx', '../src/pages/CheckInHistory.jsx']) {
+                   '../src/pages/ClientDashboard.jsx', '../src/pages/CheckInHistory.jsx',
+                   '../src/utils/recordMedia.js']) {
     const src = readFileSync(new URL(f, import.meta.url), 'utf8');
     assert.doesNotMatch(src, /width: \{[^}]*\}, height: \{/, `${f}: a fixed width+height pair makes WebKit stretch the frame into it`);
     assert.doesNotMatch(src, /object-cover/, `${f}: a camera preview must not crop or stretch`);
@@ -149,6 +150,36 @@ test('VideoPlayer scales to fit, never to fill', () => {
     assert.match(tag, /objectFit: 'contain'/, 'must letterbox, not stretch');
     assert.doesNotMatch(tag, /aspect-video|aspect-\[/, 'must not force an aspect ratio on the video');
   }
+});
+
+test('every recorder goes through utils/recordMedia (check-in and coach reply alike)', () => {
+  const pages = ['CheckIn', 'ClientDetail', 'ClientDashboard', 'CheckInHistory'];
+  for (const name of pages) {
+    const src = readFileSync(new URL(`../src/pages/${name}.jsx`, import.meta.url), 'utf8');
+    assert.doesNotMatch(src, /new MediaRecorder\(/, `${name}: records on its own instead of the shared path`);
+    assert.doesNotMatch(src, /getUserMedia\(/, `${name}: opens the camera on its own instead of openCamera()`);
+    assert.match(src, /startMediaRecording\(/, `${name}: must use the shared recorder`);
+  }
+  const lib = readFileSync(new URL('../src/utils/recordMedia.js', import.meta.url), 'utf8');
+  assert.match(lib, /captureStream\(/, 'video is recorded from the upright canvas, not the raw camera track');
+});
+
+test('recordMedia: frames are fitted into the locked size, never stretched or turned', async () => {
+  const { placeFrame, otherOrientation } = await import('../src/utils/recordMedia.js');
+  // Portrait preview, portrait frames: fills the canvas exactly.
+  assert.deepEqual(placeFrame(480, 640, 480, 640, 0), { x: 0, y: 0, w: 480, h: 640, letterbox: false });
+  // The iPhone glitch: one sideways sensor frame (640x480) at start -> skipped.
+  assert.ok(otherOrientation(480, 640, 640, 480));
+  assert.equal(placeFrame(480, 640, 640, 480, 1), null);
+  // Phone really turned (frames stay landscape) -> drawn letterboxed, aspect kept.
+  const p = placeFrame(480, 640, 640, 480, 30);
+  assert.equal(p.letterbox, true);
+  assert.equal(p.w / p.h, 640 / 480);
+  // Higher-resolution portrait frames scale down with the same aspect.
+  const q = placeFrame(480, 640, 1080, 1440, 0);
+  assert.equal(q.w, 480); assert.equal(q.h, 640);
+  // Landscape recording stays landscape.
+  assert.deepEqual(placeFrame(640, 480, 1280, 960, 0), { x: 0, y: 0, w: 640, h: 480, letterbox: false });
 });
 
 test('migration 004 adds the read-state column, additively', () => {
