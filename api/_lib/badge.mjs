@@ -30,8 +30,10 @@ export function buildPushPayload({ title, body, url, badge }) {
 
 /**
  * Server-side unread count for a user.
- * Client: coach responses newer than users.last_seen.
- * Coach: check-ins the coach has not opened yet (checkins.coach_seen_at IS NULL).
+ * Client: coach responses newer than users.last_seen. Since v22 this includes
+ *   messages the coach started (their text lives in coach_response too).
+ * Coach: check-ins and client messages the coach has not opened yet
+ *   (checkins.coach_seen_at IS NULL; coach-started messages are created seen).
  * Until 02.12.2026 the coach count was "check-ins without a coach_response",
  * so the badge only cleared when the coach ANSWERED — reading a check-in had
  * no effect and the 1 stayed on the icon for good.

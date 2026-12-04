@@ -1,10 +1,12 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { getCheckins, getProfile, getLatestCoachResponse, submitReply, uploadWithProgress, markResponsesSeen } from '../utils/api';
+import { getCheckins, getProfile, getLatestCoachResponse, submitReply, markResponsesSeen } from '../utils/api';
+import { onlyCheckins, computeStreak, startedByCoach } from '../utils/checkinKinds';
 import VideoPlayer from '../components/VideoPlayer';
-import { uploadMediaDirect } from '../utils/uploadMedia';
-import { openCamera, startRecording as startMediaRecording } from '../utils/recordMedia';
+import MessageComposer from '../components/MessageComposer';
+import ComposeButtons from '../components/ComposeButtons';
+import MessageToCoach from '../components/MessageToCoach';
 import NavBar from '../components/NavBar';
 import Footer from '../components/Footer';
 import AudioPlayer from '../components/AudioPlayer';
@@ -33,163 +35,6 @@ function getDailyQuote() {
   return DAILY_QUOTES[dayOfYear % DAILY_QUOTES.length];
 }
 
-// ===== Dashboard Reply Form =====
-function DashboardReplyForm({ checkinId, onSubmitted, onCancel }) {
-  const [responseType, setResponseType] = useState(null);
-  const [recording, setRecording] = useState(false);
-  const [mediaBlob, setMediaBlob] = useState(null);
-  const [textNote, setTextNote] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [mediaBlobUrl, setMediaBlobUrl] = useState(null);
-  const mediaRecorderRef = useRef(null);
-  const streamRef = useRef(null);
-  const videoPreviewRef = useRef(null);
-
-  // Stable blob URL — prevents video flicker during re-renders
-  useEffect(() => {
-    if (mediaBlob) {
-      const url = URL.createObjectURL(mediaBlob);
-      setMediaBlobUrl(url);
-      return () => URL.revokeObjectURL(url);
-    } else {
-      setMediaBlobUrl(null);
-    }
-  }, [mediaBlob]);
-
-  // Start camera preview when video type is selected (before recording)
-  useEffect(() => {
-    if (responseType === 'video' && !mediaBlob && !recording) {
-      let cancelled = false;
-      openCamera()
-        .then(stream => {
-          if (cancelled) { stream.getTracks().forEach(t => t.stop()); return; }
-          streamRef.current = stream;
-          if (videoPreviewRef.current) {
-            videoPreviewRef.current.srcObject = stream;
-            videoPreviewRef.current.play().catch(() => {});
-          }
-        })
-        .catch(() => {});
-      return () => { cancelled = true; };
-    }
-  }, [responseType, mediaBlob, recording]);
-
-  const startRecording = useCallback(async (type) => {
-    try {
-      // Shared recorder (utils/recordMedia): records what the preview shows, upright.
-      mediaRecorderRef.current = await startMediaRecording({
-        type,
-        previewEl: videoPreviewRef.current,
-        previewStream: streamRef.current,
-        videoBitsPerSecond: 1000000,
-        onStop: setMediaBlob,
-      });
-      streamRef.current = null;
-      setRecording(true);
-    } catch {
-      alert('Could not access camera/microphone.');
-    }
-  }, []);
-
-  const stopRecording = () => {
-    if (mediaRecorderRef.current && recording) { mediaRecorderRef.current.stop(); setRecording(false); }
-  };
-
-  const [uploadProgress, setUploadProgress] = useState(0);
-
-  const handleSubmit = async () => {
-    if (!responseType) return;
-    if (responseType === 'text' && !textNote.trim()) return;
-    if ((responseType === 'video' || responseType === 'audio') && !mediaBlob) return;
-    setSubmitting(true);
-    setUploadProgress(0);
-    try {
-      let mediaPath = null;
-      if (mediaBlob) {
-        const ext = mediaBlob.type?.includes('mp4') ? 'mp4' : 'webm';
-        mediaPath = await uploadMediaDirect(mediaBlob, ext, setUploadProgress);
-      }
-      await submitReply(checkinId, { from: 'client', type: responseType, text: textNote || '', mediaPath });
-      onSubmitted();
-    } catch { alert('Failed to send reply.'); }
-    finally { setSubmitting(false); setUploadProgress(0); }
-  };
-
-  return (
-    <div className="mt-3 bg-forest-700/50 rounded-xl p-4 border border-forest-600/30 animate-fade-in">
-      {!responseType ? (
-        <div className="grid grid-cols-3 gap-2">
-          {[{ type: 'video', label: 'Video', icon: '/icons/video-icon.png' }, { type: 'audio', label: 'Voice', icon: '/icons/voice.png' }, { type: 'text', label: 'Text', icon: '/icons/write.png' }].map(opt => (
-            <button key={opt.type} onClick={() => setResponseType(opt.type)}
-              className="bg-forest-800 hover:bg-forest-600 border border-forest-600/50 rounded-lg p-3 text-center transition-all">
-              <img src={opt.icon} alt={opt.label} className="w-8 h-8 mx-auto mb-1" />
-              <span className="text-earth-400 text-xs">{opt.label}</span>
-            </button>
-          ))}
-        </div>
-      ) : responseType === 'text' ? (
-        <div className="space-y-3">
-          <textarea value={textNote} onChange={(e) => setTextNote(e.target.value)}
-            placeholder="Your reply..." autoFocus
-            className="w-full h-24 bg-forest-800 border border-forest-600/50 rounded-xl p-3 text-warm-white placeholder-earth-700 focus:outline-none focus:border-gold-500/50 resize-none text-sm" />
-          <div className="flex gap-2">
-            <button onClick={() => { setResponseType(null); setTextNote(''); }}
-              className="flex-1 py-2 bg-forest-800 text-earth-400 rounded-lg text-sm hover:bg-forest-600 transition-colors">Back</button>
-            <button onClick={handleSubmit} disabled={submitting || !textNote.trim()}
-              className="flex-1 py-2 bg-gold-500 text-forest-900 font-medium rounded-lg text-sm hover:bg-gold-400 transition-colors disabled:opacity-50">
-              {submitting ? 'Sending...' : 'Send'}
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {responseType === 'video' && (
-            <div className="relative rounded-xl overflow-hidden bg-black aspect-[3/4]">
-              <video ref={videoPreviewRef} className="w-full h-full object-contain" style={{ transform: 'scaleX(-1)' }} muted playsInline />
-              {mediaBlobUrl && !recording && <video src={mediaBlobUrl} className="absolute inset-0 w-full h-full object-contain" controls />}
-            </div>
-          )}
-          {responseType === 'audio' && mediaBlobUrl && !recording && (
-            <AudioPlayer src={mediaBlobUrl} />
-          )}
-          <div className="flex justify-center">
-            {!recording && !mediaBlob ? (
-              <button onClick={() => startRecording(responseType)}
-                className="w-16 h-16 rounded-full bg-red-500/80 hover:bg-red-500 border-4 border-red-400/30 flex items-center justify-center transition-all hover:scale-105">
-                <div className="w-6 h-6 bg-white rounded-full" />
-              </button>
-            ) : recording ? (
-              <button onClick={stopRecording}
-                className="w-16 h-16 rounded-full bg-red-600 animate-pulse border-4 border-red-400/30 flex items-center justify-center">
-                <div className="w-6 h-6 bg-white rounded-sm" />
-              </button>
-            ) : (
-              <div className="flex gap-2 w-full">
-                <button onClick={() => setMediaBlob(null)}
-                  className="flex-1 py-2 bg-forest-800 text-earth-400 rounded-lg text-sm hover:bg-forest-600 transition-colors">Re-record</button>
-                <button onClick={handleSubmit} disabled={submitting}
-                  className="flex-1 py-2 bg-gold-500 text-forest-900 font-medium rounded-lg text-sm hover:bg-gold-400 transition-colors disabled:opacity-50 relative overflow-hidden">
-                  {submitting && uploadProgress < 100 && (
-                    <div className="absolute bottom-0 left-0 h-1 bg-forest-900/30 w-full">
-                      <div className="h-full bg-forest-900 transition-all duration-300" style={{ width: `${uploadProgress}%` }} />
-                    </div>
-                  )}
-                  {submitting ? `${uploadProgress}%` : 'Send'}
-                </button>
-              </div>
-            )}
-          </div>
-          {!mediaBlob && !recording && (
-            <button onClick={() => setResponseType(null)} className="w-full text-earth-600 text-xs py-1 hover:text-earth-400 transition-colors">← Choose different type</button>
-          )}
-          {recording && <p className="text-center text-red-400 text-xs animate-pulse">● Recording...</p>}
-        </div>
-      )}
-      <button onClick={onCancel} className="mt-3 w-full text-earth-600 text-xs py-1 hover:text-earth-400 transition-colors">Cancel</button>
-    </div>
-  );
-}
-
 export default function ClientDashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -198,7 +43,8 @@ export default function ClientDashboard() {
   const [customPractices, setCustomPractices] = useState([]);
   const [latestResponse, setLatestResponse] = useState(null);
   const [hasNewResponse, setHasNewResponse] = useState(false);
-  const [showReply, setShowReply] = useState(false);
+  // Reply composer type (video | audio | text), null = the three buttons.
+  const [replyType, setReplyType] = useState(null);
   const [showSeenResponse, setShowSeenResponse] = useState(false);
   // Track which response timestamp we've already marked as seen locally.
   // Prevents the red dot from reappearing due to a race condition where
@@ -237,18 +83,11 @@ export default function ClientDashboard() {
       setHasNewResponse(!!isNew);
     }).catch(() => {});
     getCheckins(user.id).then(data => {
-      setCheckins(data);
-      let s = 0;
-      const today = new Date();
-      for (let i = 0; i < 365; i++) {
-        const d = new Date(today);
-        d.setDate(d.getDate() - i);
-        const dateStr = d.toISOString().split('T')[0];
-        if (data.some(c => c.date === dateStr)) {
-          s++;
-        } else if (i > 0) break;
-      }
-      setStreak(s);
+      // Messages (v22) live in the same list but are not check-ins: they never
+      // count for the streak, "checked in today" or "last check-in".
+      const real = onlyCheckins(data);
+      setCheckins(real);
+      setStreak(computeStreak(real));
     }).catch(() => {});
   };
 
@@ -298,6 +137,30 @@ export default function ClientDashboard() {
   const today = new Date().toISOString().split('T')[0];
   const checkedInToday = checkins.some(c => c.date === today);
   const lastCheckin = checkins[0];
+  const fromCoachFirst = startedByCoach(latestResponse);
+
+  // Reply to the coach: three direct buttons (v22), one tap opens the mode.
+  const replyComposer = latestResponse && (replyType ? (
+    <MessageComposer
+      key={`${latestResponse.id}_${replyType}`}
+      initialType={replyType}
+      title="Reply to your coach"
+      icon="/icons/reply2-flipped.png"
+      placeholder="Your reply..."
+      tone="muted"
+      failText="Failed to send reply."
+      onSend={({ type, text, mediaPath }) => submitReply(latestResponse.id, { from: 'client', type, text, mediaPath })}
+      onSubmitted={() => { setReplyType(null); loadData(); }}
+      onCancel={() => setReplyType(null)}
+    />
+  ) : (
+    <div className="mt-3">
+      <p className="text-earth-500 text-xs mb-2 flex items-center gap-1.5">
+        <img src="/icons/reply2-flipped.png" alt="" className="w-5 h-5" /> Reply to your coach
+      </p>
+      <ComposeButtons tone="muted" onPick={setReplyType} />
+    </div>
+  ));
 
   return (
     <div className="min-h-dvh bg-forest-900 pb-36 pt-16 pwa-safe-top">
@@ -333,7 +196,7 @@ export default function ClientDashboard() {
                   <span className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full border-2 border-forest-800 animate-pulse" />
                 </div>
                 <div>
-                  <h3 className="text-warm-white font-medium text-sm">New response from your coach!</h3>
+                  <h3 className="text-warm-white font-medium text-sm">{fromCoachFirst ? 'New message from your coach!' : 'New response from your coach!'}</h3>
                   <p className="text-earth-500 text-xs">
                     {latestResponse.coachResponse.timestamp
                       ? new Date(latestResponse.coachResponse.timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -364,21 +227,7 @@ export default function ClientDashboard() {
               </div>
 
               {/* Reply button */}
-              {showReply ? (
-                <DashboardReplyForm
-                  checkinId={latestResponse.id}
-                  onSubmitted={() => { setShowReply(false); loadData(); }}
-                  onCancel={() => setShowReply(false)}
-                />
-              ) : (
-                <button
-                  onClick={(e) => { e.stopPropagation(); setShowReply(true); }}
-                  className="mt-3 w-full py-2.5 bg-forest-700/40 hover:bg-forest-700/60 text-earth-400 hover:text-warm-white rounded-xl text-sm transition-all border border-forest-600/30 hover:border-forest-600/50 flex items-center justify-center gap-2"
-                >
-                  <img src="/icons/reply2-flipped.png" alt="Reply" className="w-6 h-6" />
-                  Reply to your coach
-                </button>
-              )}
+              {replyComposer}
             </div>
           </div>
         )}
@@ -394,7 +243,7 @@ export default function ClientDashboard() {
               >
                 <img src="/icons/coach-response.png" alt="Coach" className="w-8 h-8 opacity-40" />
                 <div className="flex-1 min-w-0">
-                  <span className="text-earth-500 text-sm">Latest coach response</span>
+                  <span className="text-earth-500 text-sm">{fromCoachFirst ? 'Latest message from your coach' : 'Latest coach response'}</span>
                   <span className="text-earth-700 text-xs mx-1.5">·</span>
                   <span className="text-earth-700 text-xs">
                     {latestResponse.coachResponse.timestamp
@@ -423,21 +272,7 @@ export default function ClientDashboard() {
                       <AudioPlayer mediaKey={latestResponse.coachResponse.mediaPath} className="mt-2" />
                     )}
                   </div>
-                  {showReply ? (
-                    <DashboardReplyForm
-                      checkinId={latestResponse.id}
-                      onSubmitted={() => { setShowReply(false); loadData(); }}
-                      onCancel={() => setShowReply(false)}
-                    />
-                  ) : (
-                    <button
-                      onClick={() => setShowReply(true)}
-                      className="mt-3 w-full py-2.5 bg-forest-700/40 hover:bg-forest-700/60 text-earth-400 hover:text-warm-white rounded-xl text-sm transition-all border border-forest-600/30 hover:border-forest-600/50 flex items-center justify-center gap-2"
-                    >
-                      <img src="/icons/reply2-flipped.png" alt="Reply" className="w-6 h-6" />
-                      Reply to your coach
-                    </button>
-                  )}
+                  {replyComposer}
                 </div>
               )}
             </div>
@@ -478,6 +313,9 @@ export default function ClientDashboard() {
             </button>
           )}
         </div>
+
+        {/* Message to Oliver — without a check-in (v22) */}
+        <MessageToCoach userId={user.id} onSent={loadData} className="mb-6" />
 
         {/* Recent check-in */}
         {lastCheckin && (

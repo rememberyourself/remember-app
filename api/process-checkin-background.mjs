@@ -7,6 +7,42 @@ const supabase = getAdmin();
 // (Telegram + coach push). No Whisper, no Anthropic, nothing that can fail
 // with a provider error the coach then has to read on the check-in card.
 
+/**
+ * Wording for a client's message without a check-in (v22): no scales, just a
+ * preview. Exported pure for the tests.
+ */
+export function messageNotification(checkin, clientName) {
+  const type = checkin.media_type || 'text';
+  const preview = type === 'video' ? '🎥 Video message'
+    : type === 'audio' ? '🎙 Voice message'
+    : (checkin.text_note || '').substring(0, 100) || '(empty)';
+  return {
+    telegram: `✉️ Message from ${clientName}\n${preview}`,
+    push: { title: `✉️ Message from ${clientName}`, body: preview, url: '/coach' },
+  };
+}
+
+async function sendMessageNotifications(checkin, clientName) {
+  const n = messageNotification(checkin, clientName);
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (token) {
+    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: '1379182535', text: n.telegram }),
+    }).catch(() => {});
+  }
+  try {
+    const { data: coaches } = await supabase.from('users').select('id').eq('role', 'coach');
+    for (const coach of coaches || []) {
+      await sendPushToUser(supabase, coach.id, n.push)
+        .catch(e => console.error(`⚠️ Coach push failed:`, e.message));
+    }
+  } catch (e) {
+    console.error(`⚠️ Coach push error:`, e.message);
+  }
+}
+
 async function sendNotifications(checkin, clientName, mediaType) {
   const r = checkin.ratings || {};
 
@@ -76,6 +112,14 @@ export default async function handler(req, res) {
 
     // Notify only mode — send notifications and return
     if (notifyOnly) {
+      if (checkin.kind === 'message') {
+        // The coach wrote it himself — nothing to announce to the coach.
+        if (checkin.started_by === 'coach') {
+          return res.status(200).json({ status: 'skipped', checkinId });
+        }
+        await sendMessageNotifications(checkin, clientName);
+        return res.status(200).json({ status: 'notified', kind: 'message', checkinId });
+      }
       await sendNotifications(checkin, clientName, mediaType);
       return res.status(200).json({ status: 'notified', checkinId });
     }

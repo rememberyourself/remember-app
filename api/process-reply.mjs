@@ -33,14 +33,15 @@ export default async function handler(req, res) {
   try {
     // 1. Telegram + Push notification when client replies
     if (replyFrom === 'client') {
-      const { data: checkin } = await supabase.from('checkins').select('user_id').eq('id', checkinId).single();
+      const { data: checkin } = await supabase.from('checkins').select('user_id, kind').eq('id', checkinId).single();
       const { data: user } = await supabase.from('users').select('name').eq('id', checkin?.user_id).single();
       const clientName = user?.name || 'Unknown';
       const preview = replyType === 'text' ? (replyText?.substring(0, 100) || '(empty)') : `🎥 ${replyType} message`;
 
       const token = process.env.TELEGRAM_BOT_TOKEN;
       if (token) {
-        const message = `💬 Reply from ${clientName}\n${preview}\n📎 Check-in: ${checkinId.substring(0, 8)}...`;
+        const thread = checkin?.kind === 'message' ? 'Message' : 'Check-in';
+        const message = `💬 Reply from ${clientName}\n${preview}\n📎 ${thread}: ${checkinId.substring(0, 8)}...`;
         await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

@@ -134,7 +134,7 @@ test('no AI analysis panel, trigger or error text in the app', () => {
 test('recording never pins width AND height (that is what stretched the video)', () => {
   for (const f of ['../src/pages/CheckIn.jsx', '../src/pages/ClientDetail.jsx',
                    '../src/pages/ClientDashboard.jsx', '../src/pages/CheckInHistory.jsx',
-                   '../src/utils/recordMedia.js']) {
+                   '../src/components/MessageComposer.jsx', '../src/utils/recordMedia.js']) {
     const src = readFileSync(new URL(f, import.meta.url), 'utf8');
     assert.doesNotMatch(src, /width: \{[^}]*\}, height: \{/, `${f}: a fixed width+height pair makes WebKit stretch the frame into it`);
     assert.doesNotMatch(src, /object-cover/, `${f}: a camera preview must not crop or stretch`);
@@ -153,12 +153,22 @@ test('VideoPlayer scales to fit, never to fill', () => {
 });
 
 test('every recorder goes through utils/recordMedia (check-in and coach reply alike)', () => {
-  const pages = ['CheckIn', 'ClientDetail', 'ClientDashboard', 'CheckInHistory'];
-  for (const name of pages) {
-    const src = readFileSync(new URL(`../src/pages/${name}.jsx`, import.meta.url), 'utf8');
+  // Since v22 the reply/message recorders live in one component (MessageComposer);
+  // the pages use it instead of wiring their own.
+  const files = ['pages/CheckIn', 'pages/ClientDetail', 'pages/ClientDashboard', 'pages/CheckInHistory',
+                 'components/MessageComposer', 'components/MessageToCoach'];
+  for (const name of files) {
+    const src = readFileSync(new URL(`../src/${name}.jsx`, import.meta.url), 'utf8');
     assert.doesNotMatch(src, /new MediaRecorder\(/, `${name}: records on its own instead of the shared path`);
     assert.doesNotMatch(src, /getUserMedia\(/, `${name}: opens the camera on its own instead of openCamera()`);
+  }
+  for (const name of ['pages/CheckIn', 'components/MessageComposer']) {
+    const src = readFileSync(new URL(`../src/${name}.jsx`, import.meta.url), 'utf8');
     assert.match(src, /startMediaRecording\(/, `${name}: must use the shared recorder`);
+  }
+  for (const name of ['ClientDetail', 'ClientDashboard', 'CheckInHistory']) {
+    const src = readFileSync(new URL(`../src/pages/${name}.jsx`, import.meta.url), 'utf8');
+    assert.match(src, /<MessageComposer/, `${name}: replies go through the shared composer`);
   }
   const lib = readFileSync(new URL('../src/utils/recordMedia.js', import.meta.url), 'utf8');
   assert.match(lib, /captureStream\(/, 'video is recorded from the upright canvas, not the raw camera track');

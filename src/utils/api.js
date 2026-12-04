@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { authFetch } from './authFetch';
+import { onlyCheckins, computeStreak } from './checkinKinds';
 
 // ===== AUTH =====
 
@@ -90,6 +91,64 @@ export async function createCheckin({ userId, date, ratings, practices, mediaTyp
   return checkin;
 }
 
+// ===== MESSAGES (v22) =====
+// A message is a thread without a check-in: a row in checkins with
+// kind = 'message'. It reuses replies, read state, badges and media access, and
+// is filtered out wherever check-ins are counted (utils/checkinKinds).
+//
+// from 'client': the client's text/media sits where a check-in keeps it
+//   (media_type, text_note, media_path); unread for the coach until opened.
+// from 'coach': the coach's text/media sits in coach_response — exactly like an
+//   answer — so the client's badge, push and dashboard card work unchanged.
+//   The coach wrote it, so it is created as seen.
+export async function createMessage({ userId, from, type, text, mediaPath }) {
+  const now = new Date().toISOString();
+  const row = {
+    user_id: userId,
+    kind: 'message',
+    started_by: from === 'coach' ? 'coach' : 'client',
+    date: now.split('T')[0],
+    ratings: {},
+    practices: {},
+  };
+  if (from === 'coach') {
+    row.media_type = 'none';
+    row.text_note = '';
+    row.coach_response = { type: type || 'text', mediaPath: mediaPath || null, text: text || '', timestamp: now };
+    row.coach_seen_at = now;
+  } else {
+    row.media_type = type || 'text';
+    row.text_note = text || '';
+    row.media_path = mediaPath || null;
+  }
+
+  const { data, error } = await supabase.from('checkins').insert(row).select().single();
+  if (error) throw new Error(error.message);
+  const message = formatCheckin(data);
+
+  if (from === 'coach') {
+    authFetch('/api/send-push', {
+      method: 'POST',
+      body: {
+        userId,
+        title: 'New message from your coach',
+        body: text?.substring(0, 100) || 'Your coach sent you a message',
+        url: '/dashboard',
+      },
+    }).catch(() => {});
+    refreshCoachBadge().catch(() => {});
+  } else {
+    // Same notification path as a check-in (Telegram + coach push); the
+    // endpoint words it as a message because of kind.
+    authFetch('/api/process-checkin-background', {
+      method: 'POST',
+      body: { checkinId: message.id, notifyOnly: true },
+    }).catch(() => {});
+  }
+
+  return message;
+}
+
 // ===== CLIENTS (Coach) =====
 
 export async function getClients() {
@@ -103,32 +162,27 @@ export async function getClients() {
   for (const u of users) {
     const { data: userCheckins } = await supabase
       .from('checkins')
-      .select('date, coach_response, coach_seen_at')
+      .select('date, kind, coach_response, coach_seen_at')
       .eq('user_id', u.id)
       .order('created_at', { ascending: false });
 
     // Two different numbers, deliberately:
     // unseenCount     — not opened by the coach yet. Drives the red dot/badge.
     // unrespondedCount — opened maybe, but still waiting for an answer. To-do marker.
+    // Both include messages (v22): a message from the client wants to be read
+    // and answered just like a check-in. Coach-started messages carry the
+    // coach's text in coach_response and are created as seen.
     const unseenCount = (userCheckins || []).filter(c => !c.coach_seen_at).length;
     const unrespondedCount = (userCheckins || []).filter(c => !c.coach_response).length;
 
-    // Calculate streak
-    let streak = 0;
-    const today = new Date();
-    for (let i = 0; i < 365; i++) {
-      const d = new Date(today);
-      d.setDate(d.getDate() - i);
-      const dateStr = d.toISOString().split('T')[0];
-      if ((userCheckins || []).some(c => c.date === dateStr)) {
-        streak++;
-      } else if (i > 0) break;
-    }
+    // Streak, last check-in and total count real check-ins only — never messages.
+    const realCheckins = onlyCheckins(userCheckins);
+    const streak = computeStreak(realCheckins);
 
     clients.push({
       id: u.id, name: u.name, avatar: u.avatar || null,
-      lastCheckin: userCheckins?.[0]?.date || null,
-      totalCheckins: (userCheckins || []).length, streak,
+      lastCheckin: realCheckins[0]?.date || null,
+      totalCheckins: realCheckins.length, streak,
       code: u.code, createdAt: u.created_at || null,
       hasNewCheckins: unseenCount > 0,
       unseenCount,
@@ -169,17 +223,8 @@ export async function getClientDetail(userId) {
     }
   }
 
-  // Calculate streak
-  let streak = 0;
-  const today = new Date();
-  for (let i = 0; i < 365; i++) {
-    const d = new Date(today);
-    d.setDate(d.getDate() - i);
-    const dateStr = d.toISOString().split('T')[0];
-    if ((checkinRows || []).some(c => c.date === dateStr)) {
-      streak++;
-    } else if (i > 0) break;
-  }
+  // Streak counts real check-ins only — never messages.
+  const streak = computeStreak(checkinRows);
 
   const checkins = (checkinRows || []).map(row => {
     const c = formatCheckin(row);
@@ -652,6 +697,8 @@ function formatCheckin(row) {
     mediaPath: row.media_path,
     coachResponse: row.coach_response || null,
     coachSeenAt: row.coach_seen_at || null,
+    kind: row.kind || 'checkin',
+    startedBy: row.started_by || 'client',
     replies: row.replies || undefined,
     createdAt: row.created_at,
   };

@@ -7,8 +7,8 @@
 --
 -- Die Dateien 001–003 sind die historischen Einzelschritte auf dem alten,
 -- gemeinsam mit dem Finance-Dashboard genutzten Projekt, 004 der Gelesen-Status
--- des Coach (02.12.2026, eigenes Projekt). Deren Inhalt ist hier vollständig
--- enthalten.
+-- des Coach (02.12.2026, eigenes Projekt), 005 die Nachrichten ohne Check-in
+-- (04.12.2026). Deren Inhalt ist hier vollständig enthalten.
 --
 -- NICHT enthalten (gehören dem Finance-Dashboard, nicht dieser App):
 -- dashboard_items, dashboard_status, finance_indicators.
@@ -45,8 +45,29 @@ CREATE TABLE IF NOT EXISTS public.checkins (
   coach_response        jsonb,
   conversation_analysis jsonb,
   created_at            timestamptz DEFAULT now(),
-  coach_seen_at         timestamptz
+  coach_seen_at         timestamptz,
+  -- 005: 'message' = Thread ohne Check-in; zählt nirgends als Check-in.
+  kind                  text NOT NULL DEFAULT 'checkin' CONSTRAINT checkins_kind_check CHECK (kind IN ('checkin', 'message')),
+  started_by            text NOT NULL DEFAULT 'client' CONSTRAINT checkins_started_by_check CHECK (started_by IN ('client', 'coach')),
+  CONSTRAINT checkins_coach_start_is_message CHECK (started_by = 'client' OR kind = 'message')
 );
+
+-- Bestehende Projekte (Tabelle schon da): Spalten aus 005 nachziehen.
+ALTER TABLE public.checkins ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'checkin';
+ALTER TABLE public.checkins ADD COLUMN IF NOT EXISTS started_by text NOT NULL DEFAULT 'client';
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'checkins_kind_check') THEN
+    ALTER TABLE public.checkins ADD CONSTRAINT checkins_kind_check CHECK (kind IN ('checkin', 'message'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'checkins_started_by_check') THEN
+    ALTER TABLE public.checkins ADD CONSTRAINT checkins_started_by_check CHECK (started_by IN ('client', 'coach'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'checkins_coach_start_is_message') THEN
+    ALTER TABLE public.checkins ADD CONSTRAINT checkins_coach_start_is_message CHECK (started_by = 'client' OR kind = 'message');
+  END IF;
+END;
+$$;
 
 CREATE TABLE IF NOT EXISTS public.replies (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -269,6 +290,40 @@ DROP TRIGGER IF EXISTS guard_replies_author ON public.replies;
 CREATE TRIGGER guard_replies_author
   BEFORE INSERT OR UPDATE ON public.replies
   FOR EACH ROW EXECUTE FUNCTION public.guard_replies_author();
+
+-- Ohne diesen Trigger kann ein Klient eine Zeile mit started_by = 'coach' oder
+-- eigener coach_response anlegen (gefälschte «Nachricht von Oliver») oder sie
+-- per coach_seen_at als gelesen markieren. Migration 005.
+CREATE OR REPLACE FUNCTION public.guard_checkins_insert()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF public.request_role() IN ('', 'service_role', 'supabase_admin') THEN
+    RETURN NEW;
+  END IF;
+
+  IF public.get_user_role() = 'coach' THEN
+    RETURN NEW;
+  END IF;
+
+  IF NEW.started_by IS DISTINCT FROM 'client'
+     OR NEW.coach_response IS NOT NULL
+     OR NEW.coach_seen_at IS NOT NULL THEN
+    RAISE EXCEPTION 'clients may only create their own check-ins and messages'
+      USING ERRCODE = '42501';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS guard_checkins_insert ON public.checkins;
+CREATE TRIGGER guard_checkins_insert
+  BEFORE INSERT ON public.checkins
+  FOR EACH ROW EXECUTE FUNCTION public.guard_checkins_insert();
 
 -- ============================================================ Storage
 -- Medien liegen in Cloudflare R2, nicht in Supabase Storage. Es wird absichtlich
