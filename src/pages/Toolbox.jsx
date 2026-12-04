@@ -5,6 +5,7 @@ import { useMediaUrls } from '../utils/mediaUrl';
 import AudioPlayer from '../components/AudioPlayer';
 import NavBar from '../components/NavBar';
 import Footer from '../components/Footer';
+import { FolderIcon, NoteIcon } from '../components/LineIcons';
 
 export default function Toolbox() {
   const { user } = useAuth();
@@ -34,7 +35,7 @@ export default function Toolbox() {
           </div>
         ) : resources.length === 0 ? (
           <div className="text-center py-16">
-            <div className="text-4xl mb-4">📂</div>
+            <div className="mb-4 flex justify-center text-gold-500"><FolderIcon size={40} stroke={1.25} /></div>
             <p className="text-earth-500">No resources yet.</p>
             <p className="text-earth-600 text-sm mt-1">Your coach will share materials here.</p>
           </div>
@@ -51,7 +52,7 @@ export default function Toolbox() {
                     {r.type === 'pdf' && <img src="/icons/pdf-icon.png" alt="PDF" className="w-6 h-6" />}
                     {r.type === 'video' && <img src="/icons/video-icon.png" alt="Video" className="w-6 h-6" />}
                     {r.type === 'image' && <img src="/icons/image-icon.png" alt="Image" className="w-6 h-6" />}
-                    {r.type === 'audio' && <span className="text-xl">🎵</span>}
+                    {r.type === 'audio' && <NoteIcon size={24} className="text-gold-500" />}
                     {!['pdf','video','image','audio'].includes(r.type) && <img src="/icons/pdf-icon.png" alt="File" className="w-6 h-6" />}
                   </div>
                   <div className="flex-1 min-w-0">

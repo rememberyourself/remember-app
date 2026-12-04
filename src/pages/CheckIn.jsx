@@ -6,6 +6,7 @@ import { uploadMediaDirect } from '../utils/uploadMedia';
 import { openCamera, startRecording as startMediaRecording } from '../utils/recordMedia';
 import NavBar from '../components/NavBar';
 import Footer from '../components/Footer';
+import { VideoIcon, RetryIcon, TrashIcon } from '../components/LineIcons';
 
 const RATINGS = [
   { key: 'heart', label: 'Heart Connection', icon: '/icons/heart.png', desc: 'How connected do you feel to your heart?' },
@@ -274,7 +275,7 @@ export default function CheckIn() {
                   <div className="space-y-3">
                     <p className="text-earth-400 text-xs text-center">Tap to record with your camera</p>
                     <label className="block w-full py-4 bg-forest-800 text-earth-200 rounded-xl text-center cursor-pointer hover:bg-forest-700 transition-colors border border-forest-600/30">
-                      <span className="text-lg">📹</span> Record Video
+                      <span className="inline-flex items-center gap-2"><VideoIcon size={20} className="text-gold-500" />Record Video</span>
                       <input
                         ref={nativeVideoRef}
                         type="file"
@@ -321,7 +322,7 @@ export default function CheckIn() {
                         <div className="flex gap-3">
                           <button onClick={() => { setMediaBlob(null); setMediaBlobUrl(null); if (nativeVideoRef.current) nativeVideoRef.current.value = ''; }}
                             className="flex-1 py-3 bg-forest-800 text-earth-400 rounded-xl hover:bg-forest-700 transition-colors">
-                            🔄 Re-record
+                            <span className="inline-flex items-center gap-1.5"><RetryIcon size={16} stroke={1.75} />Re-record</span>
                           </button>
                           <button onClick={() => setStep(1)}
                             className="flex-1 py-3 bg-gold-500 text-forest-900 font-medium rounded-xl hover:bg-gold-400 transition-colors">
@@ -349,7 +350,7 @@ export default function CheckIn() {
                       <div className="flex gap-3">
                         <button onClick={() => { setMediaBlob(null); }}
                           className="flex-1 py-3 bg-forest-800 text-earth-400 rounded-xl hover:bg-forest-700 transition-colors">
-                          🔄 Re-record
+                          <span className="inline-flex items-center gap-1.5"><RetryIcon size={16} stroke={1.75} />Re-record</span>
                         </button>
                         <button onClick={() => setStep(1)}
                           className="flex-1 py-3 bg-gold-500 text-forest-900 font-medium rounded-xl hover:bg-gold-400 transition-colors">
@@ -362,7 +363,7 @@ export default function CheckIn() {
                         setMediaType(null); 
                       }}
                         className="w-full py-2 text-red-400/70 text-sm hover:text-red-400 transition-colors">
-                        🗑 Delete recording
+                        <span className="inline-flex items-center gap-1.5"><TrashIcon size={15} stroke={1.75} />Delete recording</span>
                       </button>
                     </div>
                   )}
@@ -455,7 +456,7 @@ export default function CheckIn() {
                   ) : (p.customIcon || '').startsWith('/') ? (
                     <img src={p.customIcon} alt="" className="w-10 h-10" />
                   ) : (
-                    <span className="text-2xl text-gold-500">{p.customIcon || '💎'}</span>
+                    (p.customIcon ? <span className="text-2xl text-gold-500">{p.customIcon}</span> : <img src="/icons/diamond.png" alt="" className="w-10 h-10" />)
                   )}
                   <span className="text-warm-white font-medium text-base flex-1">{p.label}</span>
                   <div className={`w-6 h-6 rounded-md border-2 flex items-center justify-center transition-all ${
@@ -537,7 +538,7 @@ export default function CheckIn() {
               <div className="flex flex-wrap gap-2">
                 {allPractices.filter(p => practices[p.key]).map(p => (
                   <span key={p.key} className="bg-forest-700 text-earth-400 text-sm px-3 py-1 rounded-full inline-flex items-center gap-1">
-                    {p.icon ? <img src={p.icon} alt={p.label} className="w-4 h-4 inline" /> : (p.customIcon || '').startsWith('/') ? <img src={p.customIcon} alt="" className="w-4 h-4 inline" /> : <span>{p.customIcon || '💎'}</span>} {p.label}
+                    {p.icon ? <img src={p.icon} alt={p.label} className="w-4 h-4 inline" /> : (p.customIcon || '').startsWith('/') ? <img src={p.customIcon} alt="" className="w-4 h-4 inline" /> : (p.customIcon ? <span>{p.customIcon}</span> : <img src="/icons/diamond.png" alt="" className="w-4 h-4 inline" />)} {p.label}
                   </span>
                 ))}
                 {!allPractices.some(p => practices[p.key]) && (

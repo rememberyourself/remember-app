@@ -6,6 +6,7 @@ import { compressImage } from '../utils/imageCompress';
 import NavBar from '../components/NavBar';
 import Footer from '../components/Footer';
 import Avatar from '../components/Avatar';
+import { CameraIcon } from '../components/LineIcons';
 
 export default function Profile() {
   const { user, setUser } = useAuth();
@@ -96,7 +97,7 @@ export default function Profile() {
               {uploading ? (
                 <div className="w-4 h-4 border-2 border-earth-400 border-t-transparent rounded-full animate-spin" />
               ) : (
-                '📷'
+                <CameraIcon size={16} stroke={1.75} className="text-gold-500" />
               )}
             </button>
             <input

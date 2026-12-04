@@ -23,6 +23,8 @@ function formatDate(dateStr, createdAt) {
 }
 import Avatar from '../components/Avatar';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts';
+import { FolderIcon } from '../components/LineIcons';
+import { useTopBarHeight } from '../hooks/useTopBarHeight';
 
 const RATING_COLORS = {
   heart: '#ef4444',
@@ -208,7 +210,7 @@ function ResourcesTab({ clientId }) {
       {/* Resources list */}
       {resources.length === 0 && !showUpload ? (
         <div className="text-center py-12">
-          <div className="text-4xl mb-4">📂</div>
+          <div className="mb-4 flex justify-center text-gold-500"><FolderIcon size={40} stroke={1.25} /></div>
           <p className="text-earth-500">No resources yet</p>
           <p className="text-earth-600 text-xs mt-1">Upload PDFs or videos for this client</p>
         </div>
@@ -264,6 +266,7 @@ export default function ClientDetail() {
   // ?tab=messages comes from the push of a client message (v23).
   const requestedTab = searchParams.get('tab');
   const [tab, setTab] = useState(requestedTab === 'messages' ? 'messages' : 'overview');
+  const topBarHeight = useTopBarHeight(!!client);
   // Which composer is open: { key, type }. key is respond_<id> or reply_<id>;
   // type is video | audio | text.
   const [composing, setComposing] = useState(null);
@@ -358,9 +361,16 @@ export default function ClientDetail() {
   return (
     <div className={`min-h-dvh bg-forest-900 ${tab === 'messages' ? '' : 'pb-36'} pt-16 pwa-safe-top`}>
       <NavBar />
-      <div className={`max-w-lg mx-auto px-4 ${tab === 'messages' ? 'pt-6 pb-2' : 'py-6'}`}>
+      <div className={`max-w-lg mx-auto px-4 ${tab === 'messages' ? 'pt-3 pb-2' : 'py-6'}`}>
+        {/* Client header + tabs. In the chat they stay put (v26): only the
+            messages scroll between them and the fixed input, like WhatsApp. */}
+        <div data-client-head
+          className={tab === 'messages'
+            ? 'sticky z-[80] -mx-4 px-4 pt-3 pb-3 mb-2 bg-forest-900/95 backdrop-blur border-b border-forest-700/40'
+            : ''}
+          style={tab === 'messages' ? { top: topBarHeight } : undefined}>
         {/* Header */}
-        <div className="flex items-center gap-4 mb-6">
+        <div className={`flex items-center gap-4 ${tab === 'messages' ? 'mb-3' : 'mb-6'}`}>
           <button onClick={() => navigate('/coach')} className="text-earth-500 hover:text-warm-white transition-colors">
             <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -379,7 +389,7 @@ export default function ClientDetail() {
         </div>
 
         {/* Tabs */}
-        <div className="flex bg-forest-800 rounded-lg p-1 mb-6">
+        <div data-tabs className={`flex bg-forest-800 rounded-lg p-1 ${tab === 'messages' ? '' : 'mb-6'}`}>
           {['overview', 'checkins', 'messages', 'resources'].map(t => (
             <button key={t} onClick={() => setTab(t)} data-tab={t}
               className={`flex-1 px-1.5 py-2 rounded text-xs uppercase tracking-wide transition-colors inline-flex items-center justify-center gap-1 ${
@@ -393,6 +403,7 @@ export default function ClientDetail() {
               )}
             </button>
           ))}
+        </div>
         </div>
 
         {/* Overview tab */}
@@ -460,7 +471,7 @@ export default function ClientDetail() {
                     return (
                       <div key={p.key} className="text-center">
                         <div className="mb-1 flex justify-center">
-                          {p.icon ? <img src={p.icon} alt={p.label} className="w-8 h-8" /> : (p.customIcon || '').startsWith('/') ? <img src={p.customIcon} alt="" className="w-8 h-8" /> : <span className="text-2xl text-gold-500">{p.customIcon || '💎'}</span>}
+                          {p.icon ? <img src={p.icon} alt={p.label} className="w-8 h-8" /> : (p.customIcon || '').startsWith('/') ? <img src={p.customIcon} alt="" className="w-8 h-8" /> : (p.customIcon ? <span className="text-2xl text-gold-500">{p.customIcon}</span> : <img src="/icons/diamond.png" alt="" className="w-8 h-8" />)}
                         </div>
                         <div className="text-gold-500 font-medium text-lg">{pct}%</div>
                         <div className="text-earth-600 text-xs">{p.label}</div>
@@ -528,7 +539,7 @@ export default function ClientDetail() {
                   <div className="flex gap-2 flex-wrap">
                     {allPractices.filter(p => c.practices?.[p.key]).map(p => (
                       <span key={p.key} className="bg-forest-700 text-earth-400 text-sm px-3 py-1.5 rounded-full inline-flex items-center gap-1">
-                        {p.icon ? <img src={p.icon} alt={p.label} className="w-4 h-4" /> : (p.customIcon || '').startsWith('/') ? <img src={p.customIcon} alt="" className="w-4 h-4" /> : <span>{p.customIcon || '💎'}</span>} {p.label}
+                        {p.icon ? <img src={p.icon} alt={p.label} className="w-4 h-4" /> : (p.customIcon || '').startsWith('/') ? <img src={p.customIcon} alt="" className="w-4 h-4" /> : (p.customIcon ? <span>{p.customIcon}</span> : <img src="/icons/diamond.png" alt="" className="w-4 h-4" />)} {p.label}
                       </span>
                     ))}
                   </div>
@@ -555,7 +566,7 @@ export default function ClientDetail() {
 
         {/* Chat (v23) — third tab, after the check-ins */}
         {tab === 'messages' && (
-          <ChatView key={id} clientId={id} me="coach" partnerName={client.name} partnerAvatar={client.avatar} partnerSubtitle="Chat" />
+          <ChatView key={id} clientId={id} me="coach" partnerName={client.name} partnerAvatar={client.avatar} showHeader={false} />
         )}
 
         {/* Resources tab */}

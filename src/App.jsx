@@ -11,6 +11,7 @@ import Profile from './pages/Profile';
 import Toolbox from './pages/Toolbox';
 import Messages from './pages/Messages';
 import { getUnreadResponseCount, getUnreviewedCheckinCount, subscribeToPush } from './utils/api';
+import { BellIcon, BellOffIcon, PhoneIcon } from './components/LineIcons';
 
 function ProtectedRoute({ children, role }) {
   const { user, loading } = useAuth();
@@ -115,7 +116,7 @@ function PushSetup() {
   if (showBanner === 'unsupported') {
     return (
       <div className="fixed top-0 left-0 right-0 z-[200] bg-forest-800 border-b border-earth-600/30 px-4 py-3 flex items-center gap-3 animate-slide-down" style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}>
-        <span className="text-lg">📱</span>
+        <PhoneIcon size={22} className="shrink-0 text-gold-500" />
         <p className="text-warm-white text-sm flex-1">Push notifications aren't available on this device. Add app to home screen for the best experience.</p>
         <button onClick={handleDismiss} className="text-earth-600 text-xs">OK</button>
       </div>
@@ -125,7 +126,7 @@ function PushSetup() {
   if (showBanner === 'denied') {
     return (
       <div className="fixed top-0 left-0 right-0 z-[200] bg-forest-800 border-b border-red-500/30 px-4 py-3 flex items-center gap-3 animate-slide-down" style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}>
-        <span className="text-lg">🔕</span>
+        <BellOffIcon size={22} className="shrink-0 text-gold-500" />
         <p className="text-warm-white text-sm flex-1">Notifications are blocked. Enable them in your device Settings → this app.</p>
         <button onClick={handleDismiss} className="text-earth-600 text-xs">OK</button>
       </div>
@@ -135,7 +136,7 @@ function PushSetup() {
   return (
     <div className="fixed inset-0 z-[300] bg-black/50 flex items-center justify-center p-4 animate-fade-in">
       <div className="bg-forest-800 rounded-2xl p-6 border border-gold-500/30 max-w-sm w-full text-center animate-slide-up shadow-2xl">
-        <div className="text-4xl mb-4">🔔</div>
+        <div className="mb-4 flex justify-center text-gold-500" data-push-icon><BellIcon size={40} stroke={1.25} /></div>
         <h3 className="text-warm-white text-lg font-medium mb-2">Stay Connected</h3>
         <p className="text-earth-300 text-sm mb-6 leading-relaxed">
           Enable notifications to receive updates from your coach and never miss important messages.
@@ -362,7 +363,7 @@ function AppRoutes() {
   );
 }
 
-console.log('[Remember] v25 loaded');
+console.log('[Remember] v26 loaded');
 
 export default function App() {
   return (

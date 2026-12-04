@@ -11,7 +11,7 @@
     "start": "node server/index.js",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "node --test scripts/test-badge-logic.mjs scripts/test-api-auth.mjs scripts/test-media-access.mjs scripts/test-messages.mjs scripts/test-chat.mjs scripts/test-home.mjs"
+    "test": "node --test scripts/test-badge-logic.mjs scripts/test-api-auth.mjs scripts/test-media-access.mjs scripts/test-messages.mjs scripts/test-chat.mjs scripts/test-home.mjs scripts/test-chat-layout.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.995.0",

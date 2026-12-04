@@ -5,6 +5,7 @@ import { getClients, createInvite, updateClient, deleteClient, markCoachCheckins
 import NavBar from '../components/NavBar';
 import Footer from '../components/Footer';
 import Avatar from '../components/Avatar';
+import { MailIcon, SproutIcon } from '../components/LineIcons';
 
 export default function CoachDashboard() {
   const { user } = useAuth();
@@ -323,7 +324,7 @@ export default function CoachDashboard() {
                         )}
                         {client.unreadMessages > 0 && (
                           <span data-client-messages className="flex items-center justify-center h-5 px-1.5 gap-0.5 bg-red-500/90 text-white text-[11px] font-bold rounded-full">
-                            ✉️ {client.unreadMessages}
+                            <MailIcon size={13} stroke={2} />{client.unreadMessages}
                           </span>
                         )}
                         {client.unseenCount === 0 && client.unrespondedCount > 0 && (
@@ -356,7 +357,7 @@ export default function CoachDashboard() {
 
         {clients.length === 0 && !manageMode && (
           <div className="text-center py-16">
-            <div className="text-4xl mb-4">🌿</div>
+            <div className="mb-4 flex justify-center text-gold-500"><SproutIcon size={40} stroke={1.25} /></div>
             <p className="text-earth-500 mb-2">No clients yet</p>
             <p className="text-earth-600 text-sm">Create an invite code to get started</p>
           </div>

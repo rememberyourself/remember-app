@@ -20,6 +20,8 @@ import Avatar from './Avatar';
  * The same component serves both sides: `me` is 'client' or 'coach'. The big
  * header names the person on the other side, so nobody writes to the wrong
  * account (04.12.: a message to «Test» was looked for on the «JJ» phone).
+ * v26: the coach page has its own client header + tabs (sticky), so it passes
+ * `showHeader={false}` — a second head with the same name was just in the way.
  */
 
 // One English set for both sides (v24: the coach side was German).
@@ -328,7 +330,7 @@ function Composer({ t, onSendText, onSendFile, onSendAudio, bottom, onHeight }) 
 
 // ---------------------------------------------------------------- the chat
 
-export default function ChatView({ clientId, me, partnerName, partnerAvatar, partnerSubtitle }) {
+export default function ChatView({ clientId, me, partnerName, partnerAvatar, partnerSubtitle, showHeader = true }) {
   const t = TEXT;
   const other = me === 'coach' ? 'client' : 'coach';
   const [messages, setMessages] = useState([]);
@@ -545,7 +547,9 @@ export default function ChatView({ clientId, me, partnerName, partnerAvatar, par
 
   return (
     <div data-chat={me}>
-      {/* Who you are writing with — big, always visible */}
+      {/* Who you are writing with — big, always visible (client side; the
+          coach page shows it in its own sticky header with the tabs) */}
+      {showHeader && (
       <div className="sticky z-[80] -mx-4 px-4 py-3 mb-2 bg-forest-900/95 backdrop-blur border-b border-forest-700/40"
            style={{ top: topOffset }} data-chat-header>
         <div className="flex items-center gap-3">
@@ -556,6 +560,7 @@ export default function ChatView({ clientId, me, partnerName, partnerAvatar, par
           </div>
         </div>
       </div>
+      )}
 
       {hasMore && (
         <div className="flex justify-center mb-2">

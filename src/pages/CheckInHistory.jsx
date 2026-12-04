@@ -12,6 +12,7 @@ import ComposeButtons from '../components/ComposeButtons';
 import Footer from '../components/Footer';
 import AudioPlayer from '../components/AudioPlayer';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts';
+import { SproutIcon } from '../components/LineIcons';
 
 function formatDate(dateStr, createdAt) {
   if (createdAt) {
@@ -291,7 +292,7 @@ export default function CheckInHistory() {
 
         {checkins.length === 0 && (
           <div className="text-center py-16">
-            <div className="text-4xl mb-4">🌱</div>
+            <div className="mb-4 flex justify-center text-gold-500" data-empty-icon><SproutIcon size={40} stroke={1.25} /></div>
             <p className="text-earth-500">No check-ins yet. Start your journey.</p>
           </div>
         )}
