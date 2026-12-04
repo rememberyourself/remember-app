@@ -15,26 +15,52 @@ import Avatar from './Avatar';
  * laid out like WhatsApp — own bubbles right, newest at the bottom, the input
  * fixed at the bottom above the navigation, opened scrolled to the end.
  * Text, voice messages and attachments (photo, PDF, Office). No video.
+ * v24: English on both sides, line icons instead of emoji in the input.
  *
  * The same component serves both sides: `me` is 'client' or 'coach'. The big
  * header names the person on the other side, so nobody writes to the wrong
  * account (04.12.: a message to «Test» was looked for on the «JJ» phone).
  */
 
+// One English set for both sides (v24: the coach side was German).
 const TEXT = {
-  client: {
-    placeholder: 'Message', today: 'Today', yesterday: 'Yesterday', earlier: 'Earlier messages',
-    empty: (n) => `No messages yet. Write to ${n}.`, newBelow: '↓ New message', failed: 'Not sent · tap to retry',
-    cancel: 'Cancel', send: 'Send', recording: 'Recording', attach: 'Attach photo or file', voice: 'Record voice message',
-    sending: 'Sending', loadError: 'Could not load messages.', locale: 'en-GB', open: 'Open',
-  },
-  coach: {
-    placeholder: 'Nachricht', today: 'Heute', yesterday: 'Gestern', earlier: 'Ältere Nachrichten',
-    empty: (n) => `Noch keine Nachrichten. Schreib ${n} die erste.`, newBelow: '↓ Neue Nachricht', failed: 'Nicht gesendet · tippen für neuen Versuch',
-    cancel: 'Abbrechen', send: 'Senden', recording: 'Aufnahme', attach: 'Foto oder Datei anhängen', voice: 'Sprachnachricht aufnehmen',
-    sending: 'Wird gesendet', loadError: 'Nachrichten konnten nicht geladen werden.', locale: 'de-CH', open: 'Öffnen',
-  },
+  placeholder: 'Message', today: 'Today', yesterday: 'Yesterday', earlier: 'Earlier messages',
+  empty: (n) => `No messages yet. Write to ${n}.`, newBelow: '↓ New message', failed: 'Not sent · tap to retry',
+  recording: 'Recording', attach: 'Attach file', voice: 'Record voice message', send: 'Send',
+  cancelRec: 'Cancel recording', sendRec: 'Send voice message',
+  sending: 'Sending', loadError: 'Could not load messages.', locale: 'en-GB', open: 'Open',
 };
+
+// ---------------------------------------------------------------- icons
+// Line icons in the app's style (v24, variant B): 24 grid, round ends,
+// currentColor. No emoji — iOS paints those in its own colours.
+
+function Icon({ size = 24, stroke = 1.5, children, className = '' }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={stroke}
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={className}>
+      {children}
+    </svg>
+  );
+}
+
+const PlusIcon = (p) => <Icon {...p}><path d="M12 6.5 V17.5" /><path d="M6.5 12 H17.5" /></Icon>;
+const MicIcon = (p) => (
+  <Icon {...p}>
+    <rect x="9.25" y="4" width="5.5" height="10" rx="2.75" />
+    <path d="M6.25 11.25 A5.75 5.75 0 0 0 17.75 11.25" /><path d="M12 17 V20" /><path d="M9 20 H15" />
+  </Icon>
+);
+const PlaneIcon = (p) => <Icon {...p}><path d="M20.5 3.5 L10.5 13.5" /><path d="M20.5 3.5 L14 20.5 L10.5 13.5 L3.5 10 Z" /></Icon>;
+const CloseIcon = (p) => <Icon {...p}><path d="M7.5 7.5 L16.5 16.5" /><path d="M16.5 7.5 L7.5 16.5" /></Icon>;
+const ClipIcon = (p) => (
+  <Icon {...p}>
+    <path transform="rotate(45 12 11.5)" d="M10 8 V15 A2 2 0 0 0 14 15 V5.5 A3.5 3.5 0 0 0 7 5.5 V16 A5 5 0 0 0 17 16 V9" />
+  </Icon>
+);
+
+const RING_BTN = 'shrink-0 w-11 h-11 rounded-full border-[1.25px] border-gold-500/55 text-gold-500 flex items-center justify-center hover:border-gold-500 hover:text-gold-400 transition-colors';
+const SEND_BTN = 'shrink-0 w-11 h-11 rounded-full bg-gold-500 text-forest-900 flex items-center justify-center hover:bg-gold-400 transition-colors';
 
 const POLL_MS = 10000;
 
@@ -125,21 +151,21 @@ function Bubble({ m, mine, t, onMediaLoad, onRetry }) {
         {m.type === 'audio' && (
           m.mediaPath
             ? <div className="min-w-[220px]"><AudioPlayer mediaKey={m.mediaPath} /></div>
-            : <p className="text-earth-300 text-sm min-w-[160px]">🎙 {formatDuration(m.durationMs)}{m.progress ? ` · ${m.progress}%` : ''}</p>
+            : <p className="flex items-center gap-1.5 text-earth-300 text-sm min-w-[160px]"><MicIcon size={14} stroke={1.75} className="shrink-0 text-gold-500" />{formatDuration(m.durationMs)}{m.progress ? ` · ${m.progress}%` : ''}</p>
         )}
         {m.type === 'file' && (
           m.mediaPath
             ? (isImage ? <ChatImage mediaKey={m.mediaPath} alt={m.mediaName} onLoad={onMediaLoad} /> : <ChatFile m={m} t={t} />)
-            : <p className="text-earth-300 text-sm min-w-[160px]">📎 {m.mediaName}{m.progress ? ` · ${m.progress}%` : ''}</p>
+            : <p className="flex items-center gap-1.5 text-earth-300 text-sm min-w-[160px]"><ClipIcon size={14} stroke={1.75} className="shrink-0 text-gold-500" /><span className="truncate">{m.mediaName}{m.progress ? ` · ${m.progress}%` : ''}</span></p>
         )}
         <div className="flex items-center justify-end gap-1 mt-0.5">
           {m.status === 'failed' ? (
             <span className="text-red-400 text-[11px]">{t.failed}</span>
           ) : (
-            <span className="text-earth-500 text-[11px]">
+            <span className="flex items-center gap-1 text-earth-500 text-[11px]">
               {/* Recorded WebM often reports no duration — show the stored length. */}
-              {m.type === 'audio' && m.durationMs ? `🎙 ${formatDuration(m.durationMs)} · ` : ''}
-              {m.pending ? t.sending : timeLabel(m.createdAt, t)}
+              {m.type === 'audio' && m.durationMs ? <><MicIcon size={12} stroke={1.75} /><span>{formatDuration(m.durationMs)}</span><span>·</span></> : null}
+              <span>{m.pending ? t.sending : timeLabel(m.createdAt, t)}</span>
             </span>
           )}
           {status === 'sent' && <span className="text-earth-500 text-[11px]" aria-label="sent">✓</span>}
@@ -254,19 +280,24 @@ function Composer({ t, onSendText, onSendFile, onSendAudio, bottom, onHeight }) 
       <div className="max-w-lg mx-auto px-3 py-2">
         {error && <p className="text-red-400 text-xs mb-1 px-1" data-chat-error>{error}</p>}
         {recording ? (
-          <div className="flex items-center gap-3 h-11" data-chat-recording>
-            <span className="w-3 h-3 rounded-full bg-red-500 animate-pulse" />
-            <span className="text-warm-white text-sm tabular-nums">{t.recording} {formatDuration(elapsed)}</span>
-            <button type="button" onClick={() => stopRecording(false)} data-rec-cancel
-              className="ml-auto px-3 py-2 text-earth-400 text-sm hover:text-warm-white">{t.cancel}</button>
-            <button type="button" onClick={() => stopRecording(true)} data-rec-send
-              className="px-4 py-2 rounded-full bg-gold-500 text-forest-900 text-sm font-semibold">{t.send}</button>
+          // Icons only, like WhatsApp: red dot + running time, discard, send.
+          <div className="flex items-center gap-2" data-chat-recording>
+            <button type="button" onClick={() => stopRecording(false)} aria-label={t.cancelRec} data-rec-cancel className={RING_BTN}>
+              <CloseIcon />
+            </button>
+            <span className="flex-1 flex items-center justify-center gap-2 h-11 bg-forest-800 border border-forest-600/50 rounded-2xl">
+              <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" />
+              <span className="sr-only">{t.recording}</span>
+              <span className="text-warm-white text-[15px] tabular-nums">{formatDuration(elapsed)}</span>
+            </span>
+            <button type="button" onClick={() => stopRecording(true)} aria-label={t.sendRec} data-rec-send className={SEND_BTN}>
+              <PlaneIcon size={22} stroke={1.6} />
+            </button>
           </div>
         ) : (
           <div className="flex items-end gap-2">
-            <button type="button" onClick={() => fileRef.current?.click()} aria-label={t.attach} data-chat-attach
-              className="shrink-0 w-11 h-11 rounded-full flex items-center justify-center text-earth-400 hover:text-gold-400 text-xl">
-              📎
+            <button type="button" onClick={() => fileRef.current?.click()} aria-label={t.attach} data-chat-attach className={RING_BTN}>
+              <PlusIcon />
             </button>
             <input ref={fileRef} type="file" accept={CHAT_ACCEPT} className="hidden" onChange={pickFile} data-chat-file-input />
             <textarea
@@ -280,14 +311,12 @@ function Composer({ t, onSendText, onSendFile, onSendAudio, bottom, onHeight }) 
               className="flex-1 resize-none bg-forest-800 border border-forest-600/50 rounded-2xl px-4 py-2.5 text-warm-white placeholder-earth-700 focus:outline-none focus:border-gold-500/50 text-[16px] leading-snug"
             />
             {text.trim() ? (
-              <button type="button" onClick={send} aria-label={t.send} data-chat-send
-                className="shrink-0 w-11 h-11 rounded-full bg-gold-500 text-forest-900 flex items-center justify-center text-lg font-bold">
-                ➤
+              <button type="button" onClick={send} aria-label={t.send} data-chat-send className={SEND_BTN}>
+                <PlaneIcon size={22} stroke={1.6} />
               </button>
             ) : (
-              <button type="button" onClick={startRec} aria-label={t.voice} data-chat-mic
-                className="shrink-0 w-11 h-11 rounded-full bg-forest-700 text-warm-white flex items-center justify-center text-xl">
-                🎙
+              <button type="button" onClick={startRec} aria-label={t.voice} data-chat-mic className={RING_BTN}>
+                <MicIcon />
               </button>
             )}
           </div>
@@ -300,7 +329,7 @@ function Composer({ t, onSendText, onSendFile, onSendAudio, bottom, onHeight }) 
 // ---------------------------------------------------------------- the chat
 
 export default function ChatView({ clientId, me, partnerName, partnerAvatar, partnerSubtitle }) {
-  const t = TEXT[me] || TEXT.client;
+  const t = TEXT;
   const other = me === 'coach' ? 'client' : 'coach';
   const [messages, setMessages] = useState([]);
   const [pending, setPending] = useState([]);

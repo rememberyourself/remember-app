@@ -267,7 +267,7 @@ export default function ClientDetail() {
   // Which composer is open: { key, type }. key is respond_<id> or reply_<id>;
   // type is video | audio | text.
   const [composing, setComposing] = useState(null);
-  // Unread chat messages from this client (tab label «Nachrichten 2»).
+  // Unread chat messages from this client (tab label «Messages 2»).
   const [unreadMessages, setUnreadMessages] = useState(0);
   // Which check-ins were still unread when this page was opened. Needed because
   // opening the page marks them read — without the snapshot the NEW chip would
@@ -385,7 +385,7 @@ export default function ClientDetail() {
               className={`flex-1 px-1.5 py-2 rounded text-xs uppercase tracking-wide transition-colors inline-flex items-center justify-center gap-1 ${
                 tab === t ? 'bg-forest-700 text-gold-500' : 'text-earth-500 hover:text-earth-400'
               }`}>
-              {t === 'resources' ? 'Resources' : t === 'messages' ? 'Nachrichten' : t}
+              {t === 'resources' ? 'Resources' : t === 'messages' ? 'Messages' : t}
               {t === 'messages' && unreadMessages > 0 && tab !== 'messages' && (
                 <span data-tab-badge className="min-w-[18px] h-[18px] px-1 bg-red-500 text-white text-[10px] font-bold rounded-full inline-flex items-center justify-center normal-case">
                   {unreadMessages}

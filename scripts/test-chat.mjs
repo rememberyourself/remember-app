@@ -174,10 +174,11 @@ test('client: «Messages» in the bottom navigation with icon C, third of five',
   assert.match(read('../src/App.jsx'), /path="\/messages"[\s\S]{0,80}role="client"/);
 });
 
-test('coach: «Nachrichten» is the third tab, after the check-ins', () => {
+test('coach: «Messages» is the third tab, after the check-ins (v24: English)', () => {
   const coach = read('../src/pages/ClientDetail.jsx');
   assert.match(coach, /\['overview', 'checkins', 'messages', 'resources'\]/);
-  assert.match(coach, /t === 'messages' \? 'Nachrichten'/);
+  assert.match(coach, /t === 'messages' \? 'Messages'/);
+  assert.doesNotMatch(coach, /'Nachrichten'/);
   assert.match(coach, /<ChatView key=\{id\} clientId=\{id\} me="coach" partnerName=\{client\.name\}/);
   assert.match(coach, /searchParams\.get\('tab'\)/, 'push opens the chat tab');
 });
@@ -229,4 +230,74 @@ test('server badge adds unread chat messages (fake database)', async () => {
   assert.equal(await getBadgeCount(db('client'), 'u1'), 1 + 3);
   assert.equal(await getBadgeCount(db('coach'), 'c1'), 2 + 3);
   assert.ok(calls.some(c => c[0] === 'neq' && c[1] === 'kind' && c[2] === 'message'));
+});
+
+// --- v24: line icons in the input, English on both sides ---------------------
+
+const composerSource = () => {
+  const chat = read('../src/components/ChatView.jsx');
+  return chat.slice(chat.indexOf('function Composer('), chat.indexOf('// ---------------------------------------------------------------- the chat'));
+};
+// Pictographic emoji and the old text glyphs (➤ ✈ ✉ 📎 🎙 …); the read tick ✓ is allowed.
+const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2700}-\u{2712}\u{2714}-\u{27BF}\u{2600}-\u{26FF}\u{2190}-\u{21FF}\u{2B00}-\u{2BFF}\u{FE0F}]/u;
+
+test('v24 composer: no emoji or text glyph buttons — line icons (variant B)', () => {
+  const composer = composerSource();
+  assert.ok(composer.length > 1000, 'Composer found');
+  assert.doesNotMatch(composer, EMOJI, 'no emoji in the input bar');
+  assert.match(composer, /data-chat-attach className=\{RING_BTN\}>\s*<PlusIcon \/>/, 'plus in a gold ring');
+  assert.match(composer, /data-chat-mic className=\{RING_BTN\}>\s*<MicIcon \/>/, 'mic in a gold ring');
+  assert.match(composer, /data-chat-send className=\{SEND_BTN\}>\s*<PlaneIcon /, 'paper plane on gold');
+  assert.match(composer, /data-rec-send className=\{SEND_BTN\}>\s*<PlaneIcon /);
+  assert.match(composer, /data-rec-cancel className=\{RING_BTN\}>\s*<CloseIcon \/>/);
+  const chat = read('../src/components/ChatView.jsx');
+  assert.match(chat, /const RING_BTN = '[^']*border-gold-500\/55[^']*text-gold-500/);
+  assert.match(chat, /const SEND_BTN = '[^']*bg-gold-500 text-forest-900/);
+  assert.match(chat, /stroke="currentColor"[\s\S]{0,120}strokeLinecap="round"/);
+});
+
+test('v24 composer: icons only, no visible label, English aria-labels', () => {
+  const composer = composerSource();
+  // Every button's content is a single icon element, never text.
+  assert.equal((composer.match(/<button\b/g) || []).length, 5, 'attach, send, mic, cancel recording, send recording');
+  const buttons = [...composer.matchAll(/className=\{(?:RING_BTN|SEND_BTN)\}>([\s\S]*?)<\/button>/g)].map(m => m[1].trim());
+  assert.equal(buttons.length, 5, 'all five use the round icon button styles');
+  for (const b of buttons) assert.match(b, /^<\w+Icon[^>]*\/>$/, `icon only: ${b}`);
+  assert.equal((composer.match(/aria-label=\{t\.\w+\}/g) || []).length, 5);
+  const chat = read('../src/components/ChatView.jsx');
+  assert.match(chat, /attach: 'Attach file'/);
+  assert.match(chat, /voice: 'Record voice message'/);
+  assert.match(chat, /send: 'Send'/);
+});
+
+test('v24 bubbles: placeholders and voice length use line icons, not emoji', () => {
+  const chat = read('../src/components/ChatView.jsx');
+  const bubble = chat.slice(chat.indexOf('function Bubble('), chat.indexOf('function Composer('));
+  assert.doesNotMatch(bubble, EMOJI);
+  assert.match(bubble, /<MicIcon size=\{14\}/);
+  assert.match(bubble, /<ClipIcon size=\{14\}/);
+});
+
+test('v24: no German in the chat (coach and client)', () => {
+  const chat = read('../src/components/ChatView.jsx');
+  assert.doesNotMatch(chat, /\bcoach:\s*\{/, 'one text set for both sides');
+  assert.doesNotMatch(chat, /de-CH|de-DE/);
+  assert.match(chat, /locale: 'en-GB'/);
+  const GERMAN = /[äöüÄÖÜß]|\b(Nachrichte?n?|Heute|Gestern|Ältere|Schreib|Neue|Nicht gesendet|tippen|Abbrechen|Senden|Aufnahme|anhängen|Sprachnachricht|aufnehmen|Wird gesendet|konnten|geladen|Öffnen|Anhang|Datei|Foto)\b/;
+  const code = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '');
+  const clientDetail = read('../src/pages/ClientDetail.jsx');
+  const chatTab = clientDetail.slice(clientDetail.indexOf("['overview', 'checkins', 'messages', 'resources']"), clientDetail.indexOf('{/* Resources tab */}'));
+  for (const [name, src] of [
+    ['ChatView.jsx', chat], ['Messages.jsx', read('../src/pages/Messages.jsx')],
+    ['ClientDetail tabs + chat', chatTab], ['utils/chat.js', read('../src/utils/chat.js')],
+    ['AudioPlayer.jsx', read('../src/components/AudioPlayer.jsx')],
+  ]) {
+    const hit = code(src).match(GERMAN);
+    assert.equal(hit, null, `${name}: German text «${hit?.[0]}»`);
+  }
+  // User-facing chat rules (file check messages, previews) are English too.
+  for (const f of [{ name: 'a.mp4', type: 'video/mp4', size: 1 }, { name: 'a.exe', type: '', size: 1 },
+    { name: 'a.pdf', type: 'application/pdf', size: 0 }, { name: 'a.pdf', type: 'application/pdf', size: 21 * MB }]) {
+    assert.doesNotMatch(checkChatFile(f).error, GERMAN);
+  }
 });
