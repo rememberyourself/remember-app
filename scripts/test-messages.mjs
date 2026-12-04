@@ -1,10 +1,11 @@
 // v22 (04.12.2026): messages without a check-in + three direct write buttons.
+// v23 (04.12.2026): messages moved into the chat; the v22 message UI is gone,
+// the v22 rows stay in checkins but are never loaded as check-ins.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { isMessage, onlyCheckins, startedByCoach, computeStreak } from '../src/utils/checkinKinds.js';
 import { COMPOSE_TYPES } from '../src/utils/composeTypes.js';
-import { countUnreadResponses } from '../api/_lib/badge.mjs';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
@@ -66,29 +67,34 @@ test('every place that counts check-ins filters messages out', () => {
   assert.match(hist, /const chartData = \[\.\.\.onlyCheckins\(checkins\)\]/);
 });
 
-test('badge: a message the coach started counts for the client like an answer', () => {
-  const rows = [
-    { kind: 'message', started_by: 'coach', coach_response: { text: 'Hi', timestamp: '2026-12-04T08:00:00Z' } },
-    { kind: 'checkin', coach_response: { text: 'old', timestamp: '2026-12-01T08:00:00Z' } },
-  ];
-  assert.equal(countUnreadResponses(rows, '2026-12-03T00:00:00Z'), 1);
-  assert.equal(countUnreadResponses(rows, '2026-12-04T09:00:00Z'), 0);
+test('v23: old v22 message rows are never loaded as check-ins or counted twice', () => {
+  const api = read('../src/utils/api.js');
+  const fnBody = (name, next) => api.slice(api.indexOf(`export async function ${name}`), api.indexOf(next));
+  for (const [name, next] of [
+    ['getCheckins', 'export async function createCheckin'],
+    ['getClients', 'export async function getClientDetail'],
+    ['getClientDetail', 'export async function createInvite'],
+    ['getLatestCoachResponse', '// ===== BADGE'],
+    ['getUnreadResponseCount', 'export async function markResponsesSeen'],
+    ['getUnreviewedCheckinCount', '// Apply a count'],
+  ]) {
+    assert.match(fnBody(name, next), /\.neq\('kind', 'message'\)/, `${name} must leave v22 message rows out`);
+  }
+  const badge = read('../api/_lib/badge.mjs');
+  assert.equal((badge.match(/\.neq\('kind', 'message'\)/g) || []).length, 2, 'server badge: client and coach count');
 });
 
-test('createMessage: coach writes into coach_response and is seen; client is unseen', () => {
+test('v23: createMessage and every v22 message entry point are gone', () => {
   const api = read('../src/utils/api.js');
-  const fn = api.slice(api.indexOf('export async function createMessage'), api.indexOf('// ===== CLIENTS (Coach) ====='));
-  assert.match(fn, /kind: 'message'/);
-  assert.match(fn, /started_by: from === 'coach' \? 'coach' : 'client'/);
-  assert.match(fn, /row\.coach_response = \{/);
-  assert.match(fn, /row\.coach_seen_at = now/);
-  // Client branch must not set read state or a coach response (the DB trigger
-  // would reject it anyway).
-  const clientBranch = fn.slice(fn.indexOf('} else {'), fn.indexOf('const { data, error }'));
-  assert.doesNotMatch(clientBranch, /coach_response|coach_seen_at/);
-  // Notifications: coach -> push to the client; client -> the check-in notifier.
-  assert.match(fn, /\/api\/send-push/);
-  assert.match(fn, /\/api\/process-checkin-background[\s\S]{0,120}notifyOnly: true/);
+  assert.doesNotMatch(api, /export async function createMessage/);
+  assert.doesNotMatch(api, /kind: 'message'/, 'the app never writes a v22 message row');
+  const coach = read('../src/pages/ClientDetail.jsx');
+  assert.doesNotMatch(coach, /Neue Nachricht|data-kind="message"|isMessage\(/);
+  for (const f of ['../src/pages/ClientDashboard.jsx', '../src/pages/CheckInHistory.jsx']) {
+    const src = read(f);
+    assert.doesNotMatch(src, /MessageToCoach|Message to Oliver|data-kind="message"|New message from your coach/, f);
+  }
+  assert.throws(() => read('../src/components/MessageToCoach.jsx'), /ENOENT/);
 });
 
 test('notification for a client message: no scales, a preview instead', async () => {
@@ -116,7 +122,7 @@ test('three direct buttons: 🎥 Video · 🎙 Voice · ✍️ Text', () => {
   assert.match(btn, /onPick\(opt\.type\)/, 'one tap = the chosen mode');
 });
 
-test('the single «Nachricht schreiben» button is gone; every thread shows the three buttons', () => {
+test('the single «Nachricht schreiben» button is gone; every check-in thread shows the three buttons', () => {
   const coach = read('../src/pages/ClientDetail.jsx');
   assert.doesNotMatch(coach, /Nachricht schreiben/);
   assert.doesNotMatch(coach, />\s*Antworten\s*</, 'the extra «Antworten» step is gone too');
@@ -126,8 +132,8 @@ test('the single «Nachricht schreiben» button is gone; every thread shows the 
   assert.match(thread, /openType \? \([\s\S]*<MessageComposer[\s\S]*\) : \([\s\S]*<ComposeButtons/);
   assert.doesNotMatch(thread, /canCoachReply|lastFrom|replies\[replies\.length - 1\]/, 'no gate on who wrote last');
   assert.match(thread, /initialType=\{openType\}/);
-  // Check-ins AND messages use the same thread.
-  assert.equal((coach.match(/<CoachThread /g) || []).length, 2);
+  // Since v23 only check-ins have a thread (messages are in the chat).
+  assert.equal((coach.match(/<CoachThread /g) || []).length, 1);
 
   for (const f of ['../src/pages/CheckInHistory.jsx', '../src/pages/ClientDashboard.jsx']) {
     const src = read(f);
@@ -135,18 +141,6 @@ test('the single «Nachricht schreiben» button is gone; every thread shows the 
     assert.match(src, /initialType=\{/, `${f}: a tap opens the composer in that mode`);
     assert.doesNotMatch(src, />\s*Reply( to your coach)?\s*<\/button>/, `${f}: no single reply button any more`);
   }
-});
-
-test('new message buttons: «Neue Nachricht» for the coach, «Message to Oliver» for the client', () => {
-  const coach = read('../src/pages/ClientDetail.jsx');
-  assert.match(coach, /✉️ Neue Nachricht/);
-  assert.match(coach, /createMessage\(\{ userId: id, from: 'coach'/);
-  const mtc = read('../src/components/MessageToCoach.jsx');
-  assert.match(mtc, /Message to \{COACH_NAME\}/);
-  assert.match(mtc, /const COACH_NAME = 'Oliver'/);
-  assert.match(mtc, /createMessage\(\{ userId, from: 'client'/);
-  assert.match(read('../src/pages/ClientDashboard.jsx'), /<MessageToCoach /);
-  assert.match(read('../src/pages/CheckInHistory.jsx'), /<MessageToCoach /);
 });
 
 test('composer opens recording-ready and switches the camera off when closed', () => {

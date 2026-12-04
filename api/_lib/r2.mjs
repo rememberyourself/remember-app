@@ -1,5 +1,6 @@
 import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { servedContentType } from './chatRules.mjs';
 
 // One S3 client per lambda instance, talking to the R2 S3 endpoint. That
 // endpoint only ever answers signed requests — unlike a bucket's public
@@ -49,14 +50,26 @@ export function mediaKey(path) {
   return key;
 }
 
-/** Short-lived signed GET URL for one object. */
+/** Short-lived signed GET URL for one object. Images and documents are always
+ *  served with the content type of their extension, whatever the uploader
+ *  claimed — a «.pdf» can never come back as HTML. */
 export function signedReadUrl(key, expiresIn = READ_URL_TTL_SECONDS) {
-  return getSignedUrl(getS3(), new GetObjectCommand({ Bucket: BUCKET, Key: key }), { expiresIn });
+  const params = { Bucket: BUCKET, Key: key };
+  const type = servedContentType(key);
+  if (type) params.ResponseContentType = type;
+  return getSignedUrl(getS3(), new GetObjectCommand(params), { expiresIn });
 }
 
-/** Short-lived signed PUT URL for one object. */
-export function signedWriteUrl(key, contentType, expiresIn = 600) {
-  return getSignedUrl(getS3(), new PutObjectCommand({ Bucket: BUCKET, Key: key, ContentType: contentType }), { expiresIn });
+/** Short-lived signed PUT URL for one object. With `contentLength` the length
+ *  is part of the signature: R2 rejects a body of any other size. */
+export function signedWriteUrl(key, contentType, expiresIn = 600, contentLength) {
+  const params = { Bucket: BUCKET, Key: key, ContentType: contentType };
+  const signableHeaders = new Set();
+  if (Number.isInteger(contentLength)) {
+    params.ContentLength = contentLength;
+    signableHeaders.add('content-length');
+  }
+  return getSignedUrl(getS3(), new PutObjectCommand(params), { expiresIn, signableHeaders });
 }
 
 export function deleteObject(key) {

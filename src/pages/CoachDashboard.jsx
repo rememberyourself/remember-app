@@ -321,6 +321,11 @@ export default function CoachDashboard() {
                             {client.unseenCount}
                           </span>
                         )}
+                        {client.unreadMessages > 0 && (
+                          <span data-client-messages className="flex items-center justify-center h-5 px-1.5 gap-0.5 bg-red-500/90 text-white text-[11px] font-bold rounded-full">
+                            ✉️ {client.unreadMessages}
+                          </span>
+                        )}
                         {client.unseenCount === 0 && client.unrespondedCount > 0 && (
                           <span className="flex items-center justify-center h-5 px-2 bg-gold-500/20 text-gold-500 text-[11px] font-medium rounded-full">
                             {client.unrespondedCount} offen

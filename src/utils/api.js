@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import { authFetch } from './authFetch';
 import { onlyCheckins, computeStreak } from './checkinKinds';
+import { getUnreadMessageCount, getUnreadMessagesByClient } from './chat';
 
 // ===== AUTH =====
 
@@ -36,6 +37,9 @@ export async function getCheckins(userId) {
     .from('checkins')
     .select('*')
     .eq('user_id', userId)
+    // v22 message rows stay in the table (way back to v22) but live in the
+    // chat since v23 (copied by migration 006) — never shown as check-ins.
+    .neq('kind', 'message')
     .order('created_at', { ascending: false });
   if (error) throw new Error(error.message);
 
@@ -91,63 +95,9 @@ export async function createCheckin({ userId, date, ratings, practices, mediaTyp
   return checkin;
 }
 
-// ===== MESSAGES (v22) =====
-// A message is a thread without a check-in: a row in checkins with
-// kind = 'message'. It reuses replies, read state, badges and media access, and
-// is filtered out wherever check-ins are counted (utils/checkinKinds).
-//
-// from 'client': the client's text/media sits where a check-in keeps it
-//   (media_type, text_note, media_path); unread for the coach until opened.
-// from 'coach': the coach's text/media sits in coach_response — exactly like an
-//   answer — so the client's badge, push and dashboard card work unchanged.
-//   The coach wrote it, so it is created as seen.
-export async function createMessage({ userId, from, type, text, mediaPath }) {
-  const now = new Date().toISOString();
-  const row = {
-    user_id: userId,
-    kind: 'message',
-    started_by: from === 'coach' ? 'coach' : 'client',
-    date: now.split('T')[0],
-    ratings: {},
-    practices: {},
-  };
-  if (from === 'coach') {
-    row.media_type = 'none';
-    row.text_note = '';
-    row.coach_response = { type: type || 'text', mediaPath: mediaPath || null, text: text || '', timestamp: now };
-    row.coach_seen_at = now;
-  } else {
-    row.media_type = type || 'text';
-    row.text_note = text || '';
-    row.media_path = mediaPath || null;
-  }
-
-  const { data, error } = await supabase.from('checkins').insert(row).select().single();
-  if (error) throw new Error(error.message);
-  const message = formatCheckin(data);
-
-  if (from === 'coach') {
-    authFetch('/api/send-push', {
-      method: 'POST',
-      body: {
-        userId,
-        title: 'New message from your coach',
-        body: text?.substring(0, 100) || 'Your coach sent you a message',
-        url: '/dashboard',
-      },
-    }).catch(() => {});
-    refreshCoachBadge().catch(() => {});
-  } else {
-    // Same notification path as a check-in (Telegram + coach push); the
-    // endpoint words it as a message because of kind.
-    authFetch('/api/process-checkin-background', {
-      method: 'POST',
-      body: { checkinId: message.id, notifyOnly: true },
-    }).catch(() => {});
-  }
-
-  return message;
-}
+// ===== MESSAGES =====
+// Since v23 messages are a chat of their own: utils/chat.js and ChatView.
+// The v22 way (a check-in row with kind = 'message') is gone from the app.
 
 // ===== CLIENTS (Coach) =====
 
@@ -158,20 +108,22 @@ export async function getClients() {
     .eq('role', 'client');
   if (error) throw new Error(error.message);
 
+  // Unread chat messages per client (v23), one query for the whole list.
+  const unreadMessages = await getUnreadMessagesByClient();
+
   const clients = [];
   for (const u of users) {
     const { data: userCheckins } = await supabase
       .from('checkins')
       .select('date, kind, coach_response, coach_seen_at')
       .eq('user_id', u.id)
+      .neq('kind', 'message')
       .order('created_at', { ascending: false });
 
     // Two different numbers, deliberately:
     // unseenCount     — not opened by the coach yet. Drives the red dot/badge.
     // unrespondedCount — opened maybe, but still waiting for an answer. To-do marker.
-    // Both include messages (v22): a message from the client wants to be read
-    // and answered just like a check-in. Coach-started messages carry the
-    // coach's text in coach_response and are created as seen.
+    // Check-ins only; chat messages have their own count (unreadMessages).
     const unseenCount = (userCheckins || []).filter(c => !c.coach_seen_at).length;
     const unrespondedCount = (userCheckins || []).filter(c => !c.coach_response).length;
 
@@ -187,6 +139,7 @@ export async function getClients() {
       hasNewCheckins: unseenCount > 0,
       unseenCount,
       unrespondedCount,
+      unreadMessages: unreadMessages[u.id] || 0,
     });
   }
 
@@ -205,6 +158,7 @@ export async function getClientDetail(userId) {
     .from('checkins')
     .select('*')
     .eq('user_id', userId)
+    .neq('kind', 'message') // v22 messages live in the chat since v23
     .order('created_at', { ascending: false });
 
   // Fetch replies
@@ -458,6 +412,7 @@ export async function getLatestCoachResponse(clientId) {
     .from('checkins')
     .select('*')
     .eq('user_id', clientId)
+    .neq('kind', 'message') // answers to check-ins only; messages are in the chat
     .not('coach_response', 'is', null)
     .order('created_at', { ascending: false })
     .limit(1);
@@ -503,15 +458,19 @@ export async function getUnreadResponseCount(clientId) {
     .from('checkins')
     .select('id, coach_response')
     .eq('user_id', clientId)
+    .neq('kind', 'message')
     .not('coach_response', 'is', null);
 
-  if (error || !checkins) return 0;
+  // + chat messages from the coach not read yet (v23)
+  const unreadChat = await getUnreadMessageCount({ sender: 'coach', clientId });
+
+  if (error || !checkins) return unreadChat;
 
   return checkins.filter(c => {
     const cr = c.coach_response;
     if (!cr || !cr.timestamp) return false;
     return new Date(cr.timestamp) > new Date(lastSeen);
-  }).length;
+  }).length + unreadChat;
 }
 
 export async function markResponsesSeen(clientId) {
@@ -534,14 +493,17 @@ export async function markResponsesSeen(clientId) {
 // Count of check-ins the coach has not opened yet (coach badge).
 // Until 02.12.2026 this counted check-ins without a coach_response, so the
 // badge only cleared once the coach ANSWERED — viewing had no effect.
+// Since v23 plus the chat messages from clients the coach has not read yet.
 export async function getUnreviewedCheckinCount() {
   const { count, error } = await supabase
     .from('checkins')
     .select('id', { count: 'exact', head: true })
+    .neq('kind', 'message')
     .is('coach_seen_at', null);
 
-  if (error || count === null || count === undefined) return 0;
-  return count;
+  const unreadChat = await getUnreadMessageCount({ sender: 'client' });
+  if (error || count === null || count === undefined) return unreadChat;
+  return count + unreadChat;
 }
 
 // Apply a count to the app icon badge and mirror it to the service worker.

@@ -29,11 +29,13 @@ export function buildPushPayload({ title, body, url, badge }) {
 }
 
 /**
- * Server-side unread count for a user.
- * Client: coach responses newer than users.last_seen. Since v22 this includes
- *   messages the coach started (their text lives in coach_response too).
- * Coach: check-ins and client messages the coach has not opened yet
- *   (checkins.coach_seen_at IS NULL; coach-started messages are created seen).
+ * Server-side unread count for a user (the number on the app icon).
+ * Client: coach answers to check-ins newer than users.last_seen
+ *   + chat messages from the coach not read yet (v23).
+ * Coach: check-ins the coach has not opened yet (checkins.coach_seen_at IS NULL)
+ *   + chat messages from clients not read yet (v23).
+ * The v22 message rows in checkins (kind = 'message') are left out: since v23
+ * they live in the chat (copied by migration 006) and must not count twice.
  * Until 02.12.2026 the coach count was "check-ins without a coach_response",
  * so the badge only cleared when the coach ANSWERED — reading a check-in had
  * no effect and the 1 stayed on the icon for good.
@@ -56,25 +58,50 @@ export async function getBadgeCount(supabase, userId) {
       .from('checkins')
       .select('coach_response')
       .eq('user_id', userId)
+      .neq('kind', 'message')
       .not('coach_response', 'is', null);
     if (cErr || !checkins) {
       if (cErr) console.error('[badge] checkin query failed:', cErr.message);
       return null;
     }
-    return countUnreadResponses(checkins, user.last_seen);
+    const unreadChat = await countUnreadMessages(supabase, { clientId: userId, sender: 'coach' });
+    if (unreadChat === null) return null;
+    return countUnreadResponses(checkins, user.last_seen) + unreadChat;
   }
 
   if (user.role === 'coach') {
     const { count, error: kErr } = await supabase
       .from('checkins')
       .select('id', { count: 'exact', head: true })
+      .neq('kind', 'message')
       .is('coach_seen_at', null);
     if (kErr || count === null || count === undefined) {
       if (kErr) console.error('[badge] coach count failed:', kErr.message);
       return null;
     }
-    return count;
+    const unreadChat = await countUnreadMessages(supabase, { sender: 'client' });
+    if (unreadChat === null) return null;
+    return count + unreadChat;
   }
 
   return null;
+}
+
+/**
+ * Unread chat messages from `sender` (optionally in one client's chat).
+ * Returns null on error.
+ */
+export async function countUnreadMessages(supabase, { clientId, sender }) {
+  let q = supabase
+    .from('messages')
+    .select('id', { count: 'exact', head: true })
+    .eq('sender', sender)
+    .is('read_at', null);
+  if (clientId) q = q.eq('client_id', clientId);
+  const { count, error } = await q;
+  if (error || count === null || count === undefined) {
+    if (error) console.error('[badge] message count failed:', error.message);
+    return null;
+  }
+  return count;
 }

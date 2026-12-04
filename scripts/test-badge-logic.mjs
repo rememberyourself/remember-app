@@ -155,8 +155,9 @@ test('VideoPlayer scales to fit, never to fill', () => {
 test('every recorder goes through utils/recordMedia (check-in and coach reply alike)', () => {
   // Since v22 the reply/message recorders live in one component (MessageComposer);
   // the pages use it instead of wiring their own.
+  // v23: the chat records voice through the same module.
   const files = ['pages/CheckIn', 'pages/ClientDetail', 'pages/ClientDashboard', 'pages/CheckInHistory',
-                 'components/MessageComposer', 'components/MessageToCoach'];
+                 'components/MessageComposer', 'components/ChatView'];
   for (const name of files) {
     const src = readFileSync(new URL(`../src/${name}.jsx`, import.meta.url), 'utf8');
     assert.doesNotMatch(src, /new MediaRecorder\(/, `${name}: records on its own instead of the shared path`);
@@ -166,6 +167,8 @@ test('every recorder goes through utils/recordMedia (check-in and coach reply al
     const src = readFileSync(new URL(`../src/${name}.jsx`, import.meta.url), 'utf8');
     assert.match(src, /startMediaRecording\(/, `${name}: must use the shared recorder`);
   }
+  assert.match(readFileSync(new URL('../src/components/ChatView.jsx', import.meta.url), 'utf8'),
+    /startRecording\(\{\s*type: 'audio'/, 'chat voice messages use the shared recorder, audio only');
   for (const name of ['ClientDetail', 'ClientDashboard', 'CheckInHistory']) {
     const src = readFileSync(new URL(`../src/pages/${name}.jsx`, import.meta.url), 'utf8');
     assert.match(src, /<MessageComposer/, `${name}: replies go through the shared composer`);

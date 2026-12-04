@@ -13,7 +13,8 @@ function coachResponseKey(coachResponse) {
  * Every object key a client is allowed to read, resolved from the database —
  * never guessed from the key itself. That is: the client's own avatar and
  * toolbox resources, the media of their own check-ins, the coach's answer to
- * those check-ins, and every reply in their own threads (from either side).
+ * those check-ins, every reply in their own threads (from either side), and
+ * every voice message and attachment in their own chat (v23).
  */
 export async function allowedMediaKeys(admin, appUserId) {
   const allowed = new Set();
@@ -50,6 +51,13 @@ export async function allowedMediaKeys(admin, appUserId) {
       .in('checkin_id', checkinIds);
     for (const r of replies || []) add(r.media_path);
   }
+
+  const { data: messages } = await admin
+    .from('messages')
+    .select('media_path')
+    .eq('client_id', appUserId)
+    .not('media_path', 'is', null);
+  for (const m of messages || []) add(m.media_path);
 
   return allowed;
 }

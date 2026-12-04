@@ -1,12 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { getCheckins, submitReply, markSeen } from '../utils/api';
-import { isMessage, onlyCheckins, startedByCoach } from '../utils/checkinKinds';
+import { onlyCheckins } from '../utils/checkinKinds';
 import NavBar from '../components/NavBar';
 import VideoPlayer from '../components/VideoPlayer';
 import MessageComposer from '../components/MessageComposer';
 import ComposeButtons from '../components/ComposeButtons';
-import MessageToCoach from '../components/MessageToCoach';
 import Footer from '../components/Footer';
 import AudioPlayer from '../components/AudioPlayer';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts';
@@ -78,8 +77,8 @@ function ThreadMessage({ msg, isCoach }) {
 }
 
 // ===== Thread (client side): coach's answer, replies, three write buttons =====
-// Same for check-ins and messages. The client can add to a thread once the
-// coach has answered (or when the coach wrote first).
+// The client can add to a thread once the coach has answered. Messages without
+// a check-in live in the chat since v23 (pages/Messages).
 function ClientThread({ c, composing, setComposing, onReload }) {
   const replies = c.replies || [];
   if (!c.coachResponse && replies.length === 0) return null;
@@ -88,8 +87,8 @@ function ClientThread({ c, composing, setComposing, onReload }) {
   const key = `reply_${c.id}`;
   const openType = composing?.key === key ? composing.type : null;
   return (
-    <div className={`space-y-3 ${startedByCoach(c) ? '' : 'mt-4 pt-4 border-t border-gold-500/20'}`}>
-      {/* Initial coach response (or the coach's message) */}
+    <div className="space-y-3 mt-4 pt-4 border-t border-gold-500/20">
+      {/* Initial coach response */}
       {c.coachResponse && <ThreadMessage msg={{ ...c.coachResponse, from: 'coach' }} isCoach={true} />}
 
       {/* Replies thread */}
@@ -229,30 +228,8 @@ export default function CheckInHistory() {
         )}
 
         {view === 'list' && (
-          <MessageToCoach userId={user.id} onSent={loadCheckins} className="mb-4" />
-        )}
-
-        {view === 'list' && (
           <div className="space-y-3">
-            {checkins.map((c, i) => isMessage(c) ? (
-              <div key={c.id} data-kind="message"
-                   className="animate-slide-up bg-forest-800 rounded-xl p-4 border border-forest-600/40 border-l-4 border-l-green-600/50"
-                   style={{ animationDelay: `${i * 0.05}s` }}>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-warm-white text-base font-medium">✉️ {startedByCoach(c) ? 'Message from Oliver' : 'Message to Oliver'}</span>
-                  <span className="text-earth-500 text-sm">{formatDate(c.date, c.createdAt)}</span>
-                </div>
-                {!startedByCoach(c) && (
-                  <>
-                    {c.textNote && <p className="text-earth-200 text-sm leading-relaxed">"{c.textNote}"</p>}
-                    {c.mediaPath && c.mediaType === 'video' && <VideoPlayer mediaKey={c.mediaPath} className="mt-2" />}
-                    {c.mediaPath && c.mediaType === 'audio' && <AudioPlayer mediaKey={c.mediaPath} className="mt-2" />}
-                    {!c.coachResponse && !(c.replies || []).length && <p className="text-earth-600 text-xs mt-3">Sent · Oliver will answer here</p>}
-                  </>
-                )}
-                <ClientThread c={c} composing={composing} setComposing={setComposing} onReload={loadCheckins} />
-              </div>
-            ) : (
+            {checkins.map((c, i) => (
               <div key={c.id} data-kind="checkin" className="animate-slide-up bg-forest-800 rounded-xl p-4 border border-forest-700/50"
                    style={{ animationDelay: `${i * 0.05}s` }}>
                 <div className="flex items-center justify-between mb-3">

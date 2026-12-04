@@ -2,11 +2,11 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { getCheckins, getProfile, getLatestCoachResponse, submitReply, markResponsesSeen } from '../utils/api';
-import { onlyCheckins, computeStreak, startedByCoach } from '../utils/checkinKinds';
+import { onlyCheckins, computeStreak } from '../utils/checkinKinds';
+import { getUnreadMessageCount } from '../utils/chat';
 import VideoPlayer from '../components/VideoPlayer';
 import MessageComposer from '../components/MessageComposer';
 import ComposeButtons from '../components/ComposeButtons';
-import MessageToCoach from '../components/MessageToCoach';
 import NavBar from '../components/NavBar';
 import Footer from '../components/Footer';
 import AudioPlayer from '../components/AudioPlayer';
@@ -46,6 +46,8 @@ export default function ClientDashboard() {
   // Reply composer type (video | audio | text), null = the three buttons.
   const [replyType, setReplyType] = useState(null);
   const [showSeenResponse, setShowSeenResponse] = useState(false);
+  // Unread chat messages from the coach (v23) — a slim row that opens the chat.
+  const [unreadMessages, setUnreadMessages] = useState(0);
   // Track which response timestamp we've already marked as seen locally.
   // Prevents the red dot from reappearing due to a race condition where
   // loadData() re-runs before the Supabase last_seen update has committed.
@@ -70,6 +72,7 @@ export default function ClientDashboard() {
   }, [hasNewResponse, latestResponse, user.id]);
 
   const loadData = () => {
+    getUnreadMessageCount({ sender: 'coach' }).then(setUnreadMessages).catch(() => {});
     getProfile(user.id).then(p => setCustomPractices(p.customPractices || [])).catch(() => {});
     getLatestCoachResponse(user.id).then(data => {
       setLatestResponse(data);
@@ -83,8 +86,8 @@ export default function ClientDashboard() {
       setHasNewResponse(!!isNew);
     }).catch(() => {});
     getCheckins(user.id).then(data => {
-      // Messages (v22) live in the same list but are not check-ins: they never
-      // count for the streak, "checked in today" or "last check-in".
+      // Only real check-ins count for the streak, "checked in today" and
+      // "last check-in" (getCheckins already leaves the v22 messages out).
       const real = onlyCheckins(data);
       setCheckins(real);
       setStreak(computeStreak(real));
@@ -137,7 +140,6 @@ export default function ClientDashboard() {
   const today = new Date().toISOString().split('T')[0];
   const checkedInToday = checkins.some(c => c.date === today);
   const lastCheckin = checkins[0];
-  const fromCoachFirst = startedByCoach(latestResponse);
 
   // Reply to the coach: three direct buttons (v22), one tap opens the mode.
   const replyComposer = latestResponse && (replyType ? (
@@ -182,6 +184,21 @@ export default function ClientDashboard() {
           ); })()}
         </div>
 
+        {/* New chat messages (v23) */}
+        {unreadMessages > 0 && (
+          <button onClick={() => navigate('/messages')} data-unread-messages
+            className="w-full mb-6 flex items-center gap-3 px-4 py-3 rounded-2xl bg-forest-800 border border-gold-500/30 hover:border-gold-500/50 text-left transition-colors">
+            <span className="relative">
+              <img src="/icons/messages.png" alt="" className="w-8 h-8" />
+              <span className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full border-2 border-forest-800" />
+            </span>
+            <span className="flex-1 text-warm-white text-sm">
+              {unreadMessages === 1 ? '1 new message' : `${unreadMessages} new messages`} from Oliver
+            </span>
+            <span className="text-gold-500 text-sm">→</span>
+          </button>
+        )}
+
         {/* Latest Coach Response */}
         {latestResponse?.coachResponse && hasNewResponse && (
           /* NEW response — prominent card with gold border, red dot */
@@ -196,7 +213,7 @@ export default function ClientDashboard() {
                   <span className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full border-2 border-forest-800 animate-pulse" />
                 </div>
                 <div>
-                  <h3 className="text-warm-white font-medium text-sm">{fromCoachFirst ? 'New message from your coach!' : 'New response from your coach!'}</h3>
+                  <h3 className="text-warm-white font-medium text-sm">New response from your coach!</h3>
                   <p className="text-earth-500 text-xs">
                     {latestResponse.coachResponse.timestamp
                       ? new Date(latestResponse.coachResponse.timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -243,7 +260,7 @@ export default function ClientDashboard() {
               >
                 <img src="/icons/coach-response.png" alt="Coach" className="w-8 h-8 opacity-40" />
                 <div className="flex-1 min-w-0">
-                  <span className="text-earth-500 text-sm">{fromCoachFirst ? 'Latest message from your coach' : 'Latest coach response'}</span>
+                  <span className="text-earth-500 text-sm">Latest coach response</span>
                   <span className="text-earth-700 text-xs mx-1.5">·</span>
                   <span className="text-earth-700 text-xs">
                     {latestResponse.coachResponse.timestamp
@@ -313,9 +330,6 @@ export default function ClientDashboard() {
             </button>
           )}
         </div>
-
-        {/* Message to Oliver — without a check-in (v22) */}
-        <MessageToCoach userId={user.id} onSent={loadData} className="mb-6" />
 
         {/* Recent check-in */}
         {lastCheckin && (

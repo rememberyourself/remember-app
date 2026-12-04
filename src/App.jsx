@@ -9,6 +9,7 @@ import CoachDashboard from './pages/CoachDashboard';
 import ClientDetail from './pages/ClientDetail';
 import Profile from './pages/Profile';
 import Toolbox from './pages/Toolbox';
+import Messages from './pages/Messages';
 import { getUnreadResponseCount, getUnreviewedCheckinCount, subscribeToPush } from './utils/api';
 
 function ProtectedRoute({ children, role }) {
@@ -292,6 +293,8 @@ function BadgeUpdater() {
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('focus', handleFocus);
     window.addEventListener('app-resume', handleAppResume);
+    // The chat marked messages read — update the icon right away.
+    window.addEventListener('remember-badge-refresh', updateBadge);
     
     // More robust SW message listener
     if ('serviceWorker' in navigator) {
@@ -309,6 +312,7 @@ function BadgeUpdater() {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('focus', handleFocus);
       window.removeEventListener('app-resume', handleAppResume);
+      window.removeEventListener('remember-badge-refresh', updateBadge);
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.removeEventListener('message', handleSWMessage);
       }
@@ -336,6 +340,9 @@ function AppRoutes() {
       <Route path="/checkin" element={
         <ProtectedRoute role="client"><CheckIn /></ProtectedRoute>
       } />
+      <Route path="/messages" element={
+        <ProtectedRoute role="client"><Messages /></ProtectedRoute>
+      } />
       <Route path="/history" element={
         <ProtectedRoute role="client"><CheckInHistory /></ProtectedRoute>
       } />
@@ -355,7 +362,7 @@ function AppRoutes() {
   );
 }
 
-console.log('[Remember] v22 loaded');
+console.log('[Remember] v23 loaded');
 
 export default function App() {
   return (

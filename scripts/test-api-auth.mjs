@@ -123,6 +123,7 @@ const EXPECTED = {
   'push-subscribe.mjs': 'requireAuth',
   'process-checkin-background.mjs': 'requireAuth',
   'process-reply.mjs': 'requireAuth',
+  'notify-message.mjs': 'requireAuth',
 };
 
 test('every serverless endpoint calls a guard before doing work', () => {
@@ -160,6 +161,14 @@ test('clients may not reach anything but their own notification path', () => {
   assert.match(reply, /ctx\.user\.role !== 'coach'/);
   assert.match(reply, /replyFrom === 'coach'/);
   assert.match(reply, /ownsCheckin\(supabase, ctx\.user\.id, checkinId\)/);
+});
+
+test('notify-message: only the sender announces, content comes from the database', () => {
+  const src = fs.readFileSync(path.join(API_DIR, 'notify-message.mjs'), 'utf8');
+  assert.match(src, /from\('messages'\)\.select\('\*'\)\.eq\('id', messageId\)/, 'reads the message itself');
+  assert.match(src, /message\.sender === 'client' && message\.client_id === ctx\.user\.id/, 'a client only for own messages');
+  assert.match(src, /status\(403\)/);
+  assert.doesNotMatch(src, /req\.body[\s\S]{0,40}(title|body|text|userId)/, 'no free text or recipient from the request');
 });
 
 // --- v20: no AI analysis anywhere -------------------------------------------

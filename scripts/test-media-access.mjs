@@ -48,7 +48,7 @@ test('signedReadUrl signs against the S3 endpoint, not a public domain', async (
 
 // --- authorisation -----------------------------------------------------------
 
-function fakeAdmin({ me = {}, checkins = [], replies = [] } = {}) {
+function fakeAdmin({ me = {}, checkins = [], replies = [], messages = [] } = {}) {
   return {
     from(table) {
       if (table === 'users') {
@@ -56,6 +56,11 @@ function fakeAdmin({ me = {}, checkins = [], replies = [] } = {}) {
       }
       if (table === 'checkins') {
         return { select: () => ({ eq: async (_col, userId) => ({ data: checkins.filter(c => c.user_id === userId) }) }) };
+      }
+      if (table === 'messages') {
+        return { select: () => ({ eq: (_col, clientId) => ({ not: async () => ({
+          data: messages.filter(m => m.client_id === clientId && m.media_path),
+        }) }) }) };
       }
       if (table === 'replies') {
         return { select: () => ({ in: async (_col, ids) => ({ data: replies.filter(r => ids.includes(r.checkin_id)) }) }) };
@@ -79,13 +84,21 @@ const fixture = {
     { checkin_id: 'c1', media_path: 'coach-reply.webm' },
     { checkin_id: 'c9', media_path: 'foreign-reply.webm' },
   ],
+  messages: [
+    { client_id: 'u-client', media_path: 'chat-voice.m4a' },
+    { client_id: 'u-client', media_path: 'chat-file.pdf' },
+    { client_id: 'u-client', media_path: null },
+    { client_id: 'u-other', media_path: 'foreign-chat.pdf' },
+  ],
 };
 
 test('a client may read exactly their own media', async () => {
   const allowed = await allowedMediaKeys(fakeAdmin(fixture), CLIENT.id);
   assert.deepEqual([...allowed].sort(), [
-    'answer.webm', 'avatar-mine.jpg', 'coach-reply.webm', 'handout.pdf', 'mine.webm', 'my-reply.webm',
+    'answer.webm', 'avatar-mine.jpg', 'chat-file.pdf', 'chat-voice.m4a', 'coach-reply.webm', 'handout.pdf',
+    'mine.webm', 'my-reply.webm',
   ]);
+  assert.ok(!allowed.has('foreign-chat.pdf'), 'another client\'s chat attachment');
   assert.ok(!allowed.has('someone-else.webm'));
   assert.ok(!allowed.has('foreign-reply.webm'));
 });
@@ -114,7 +127,7 @@ test('a coach response stored as a JSON string is understood too', async () => {
 });
 
 test('a client with nothing stored gets an empty allow list', async () => {
-  const allowed = await allowedMediaKeys(fakeAdmin({ me: {}, checkins: [], replies: [] }), CLIENT.id);
+  const allowed = await allowedMediaKeys(fakeAdmin({ me: {}, checkins: [], replies: [], messages: [] }), CLIENT.id);
   assert.equal(allowed.size, 0);
 });
 

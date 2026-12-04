@@ -1,11 +1,13 @@
 import { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { getClientDetail, submitCoachResponse, submitReply, createMessage, getResources, uploadResource, deleteResource, markCoachCheckinsSeen, markClientCheckinsSeen, refreshCoachBadge } from '../utils/api';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { getClientDetail, submitCoachResponse, submitReply, getResources, uploadResource, deleteResource, markCoachCheckinsSeen, markClientCheckinsSeen, refreshCoachBadge } from '../utils/api';
 import { useMediaUrls } from '../utils/mediaUrl';
 import VideoPlayer from '../components/VideoPlayer';
 import MessageComposer from '../components/MessageComposer';
 import ComposeButtons from '../components/ComposeButtons';
-import { isMessage, onlyCheckins, startedByCoach } from '../utils/checkinKinds';
+import { onlyCheckins } from '../utils/checkinKinds';
+import { getUnreadMessageCount } from '../utils/chat';
+import ChatView from '../components/ChatView';
 import NavBar from '../components/NavBar';
 import Footer from '../components/Footer';
 import AudioPlayer from '../components/AudioPlayer';
@@ -258,11 +260,15 @@ export default function ClientDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [client, setClient] = useState(null);
-  const [tab, setTab] = useState('overview');
-  // Which composer is open: { key, type }. key is respond_<id>, reply_<id> or
-  // 'new' (a message without a check-in); type is video | audio | text.
+  const [searchParams] = useSearchParams();
+  // ?tab=messages comes from the push of a client message (v23).
+  const requestedTab = searchParams.get('tab');
+  const [tab, setTab] = useState(requestedTab === 'messages' ? 'messages' : 'overview');
+  // Which composer is open: { key, type }. key is respond_<id> or reply_<id>;
+  // type is video | audio | text.
   const [composing, setComposing] = useState(null);
-  const [newMessageOpen, setNewMessageOpen] = useState(false);
+  // Unread chat messages from this client (tab label «Nachrichten 2»).
+  const [unreadMessages, setUnreadMessages] = useState(0);
   // Which check-ins were still unread when this page was opened. Needed because
   // opening the page marks them read — without the snapshot the NEW chip would
   // vanish on the next 15s poll.
@@ -277,10 +283,16 @@ export default function ClientDetail() {
         setUnseenAtLoad(new Set(unseen));
         if (unseen.length > 0) {
           // Opening the client view counts as reading their check-ins.
-          setTab('checkins');
+          if (requestedTab !== 'messages') setTab('checkins');
           markClientCheckinsSeen(id).catch(() => {});
         } else {
           refreshCoachBadge().catch(() => {});
+          // Nothing new in the check-ins, but unread chat messages: open the chat.
+          if (!requestedTab) {
+            getUnreadMessageCount({ sender: 'client', clientId: id })
+              .then(n => { if (n > 0) setTab('messages'); })
+              .catch(() => {});
+          }
         }
       }
       setClient(data);
@@ -293,6 +305,20 @@ export default function ClientDetail() {
     seenHandledRef.current = false;
     loadClient();
     markCoachCheckinsSeen();
+  }, [id]);
+
+  useEffect(() => {
+    const load = () => getUnreadMessageCount({ sender: 'client', clientId: id })
+      .then(setUnreadMessages).catch(() => {});
+    load();
+    const interval = setInterval(load, 20000);
+    window.addEventListener('remember-badge-refresh', load);
+    window.addEventListener('app-resume', load);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('remember-badge-refresh', load);
+      window.removeEventListener('app-resume', load);
+    };
   }, [id]);
 
   if (!client) {
@@ -330,9 +356,9 @@ export default function ClientDetail() {
   }));
 
   return (
-    <div className="min-h-dvh bg-forest-900 pb-36 pt-16 pwa-safe-top">
+    <div className={`min-h-dvh bg-forest-900 ${tab === 'messages' ? '' : 'pb-36'} pt-16 pwa-safe-top`}>
       <NavBar />
-      <div className="max-w-lg mx-auto px-4 py-6">
+      <div className={`max-w-lg mx-auto px-4 ${tab === 'messages' ? 'pt-6 pb-2' : 'py-6'}`}>
         {/* Header */}
         <div className="flex items-center gap-4 mb-6">
           <button onClick={() => navigate('/coach')} className="text-earth-500 hover:text-warm-white transition-colors">
@@ -352,47 +378,19 @@ export default function ClientDetail() {
           </div>
         </div>
 
-        {/* New message without a check-in (v22) */}
-        <div className="mb-5">
-          {composing?.key === 'new' ? (
-            <MessageComposer
-              key={`new_${composing.type}`}
-              initialType={composing.type}
-              title={`Neue Nachricht an ${client.name}`}
-              placeholder="Your message to the client..."
-              videoBitsPerSecond={500000}
-              failText="Failed to send message."
-              onSend={({ type, text, mediaPath }) => createMessage({ userId: id, from: 'coach', type, text, mediaPath })}
-              onSubmitted={() => { setComposing(null); setNewMessageOpen(false); setTab('checkins'); loadClient(); }}
-              onCancel={() => { setComposing(null); setNewMessageOpen(false); }}
-            />
-          ) : newMessageOpen ? (
-            <div className="bg-forest-800 rounded-xl p-3 border border-gold-500/20 animate-fade-in" data-new-message-panel>
-              <div className="flex items-center mb-2">
-                <span className="text-warm-white text-sm font-medium">✉️ Neue Nachricht an {client.name}</span>
-                <button onClick={() => setNewMessageOpen(false)} className="ml-auto text-earth-600 text-xs hover:text-earth-400">Cancel</button>
-              </div>
-              <ComposeButtons onPick={(type) => setComposing({ key: 'new', type })} />
-            </div>
-          ) : (
-            <button
-              onClick={() => setNewMessageOpen(true)}
-              data-new-message
-              className="w-full py-3 bg-gold-500/15 hover:bg-gold-500/25 text-gold-500 rounded-xl text-sm font-semibold transition-all border border-gold-500/30 hover:border-gold-500/50"
-            >
-              ✉️ Neue Nachricht
-            </button>
-          )}
-        </div>
-
         {/* Tabs */}
         <div className="flex bg-forest-800 rounded-lg p-1 mb-6">
-          {['overview', 'checkins', 'resources'].map(t => (
-            <button key={t} onClick={() => setTab(t)}
-              className={`flex-1 px-3 py-2 rounded text-xs uppercase tracking-wider transition-colors ${
+          {['overview', 'checkins', 'messages', 'resources'].map(t => (
+            <button key={t} onClick={() => setTab(t)} data-tab={t}
+              className={`flex-1 px-1.5 py-2 rounded text-xs uppercase tracking-wide transition-colors inline-flex items-center justify-center gap-1 ${
                 tab === t ? 'bg-forest-700 text-gold-500' : 'text-earth-500 hover:text-earth-400'
               }`}>
-              {t === 'resources' ? 'Resources' : t}
+              {t === 'resources' ? 'Resources' : t === 'messages' ? 'Nachrichten' : t}
+              {t === 'messages' && unreadMessages > 0 && tab !== 'messages' && (
+                <span data-tab-badge className="min-w-[18px] h-[18px] px-1 bg-red-500 text-white text-[10px] font-bold rounded-full inline-flex items-center justify-center normal-case">
+                  {unreadMessages}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -495,35 +493,6 @@ export default function ClientDetail() {
             {client.checkins?.map((c) => {
               const hasResponse = !!c.coachResponse;
               const wasUnseen = unseenAtLoad.has(c.id);
-              if (isMessage(c)) {
-                // A message without a check-in: no scales, no practices — the
-                // content (if the client wrote first) and the same thread.
-                const byCoach = startedByCoach(c);
-                return (
-                  <div key={c.id} data-kind="message"
-                    className="rounded-xl p-4 bg-forest-800 border border-forest-600/40 border-l-4 border-l-green-600/50">
-                    <div className="flex items-center gap-2 mb-3">
-                      <span className="text-warm-white text-sm font-medium">✉️ {byCoach ? 'Nachricht von dir' : `Nachricht von ${client.name}`}</span>
-                      {wasUnseen ? (
-                        <span className="bg-gold-500/25 text-gold-400 text-xs px-2.5 py-1 rounded-full font-semibold animate-pulse">NEW</span>
-                      ) : !byCoach && !hasResponse ? (
-                        <span className="bg-forest-700 text-earth-400 text-xs px-2.5 py-1 rounded-full font-medium">Offen</span>
-                      ) : null}
-                      <span className="text-earth-500 text-xs ml-auto">{formatDate(c.date, c.createdAt)}</span>
-                    </div>
-                    {!byCoach && (
-                      <>
-                        {c.textNote && <p className="text-earth-200 text-sm leading-relaxed">"{c.textNote}"</p>}
-                        {c.mediaPath && c.mediaType === 'video' && <VideoPlayer mediaKey={c.mediaPath} className="mt-2" />}
-                        {c.mediaPath && c.mediaType === 'audio' && <AudioPlayer mediaKey={c.mediaPath} className="mt-2" />}
-                      </>
-                    )}
-                    <div className={byCoach ? '' : 'mt-4 pt-4 border-t border-forest-700/50'}>
-                      <CoachThread checkin={c} onReloadClient={loadClient} composing={composing} setComposing={setComposing} />
-                    </div>
-                  </div>
-                );
-              }
               return (
                 <div key={c.id} data-kind="checkin" className={`rounded-xl p-4 border transition-all ${
                   hasResponse 
@@ -584,6 +553,11 @@ export default function ClientDetail() {
           </div>
         )}
 
+        {/* Chat (v23) — third tab, after the check-ins */}
+        {tab === 'messages' && (
+          <ChatView key={id} clientId={id} me="coach" partnerName={client.name} partnerAvatar={client.avatar} partnerSubtitle="Chat" />
+        )}
+
         {/* Resources tab */}
         {tab === 'resources' && (
           <ResourcesTab clientId={id} />
@@ -615,7 +589,7 @@ export default function ClientDetail() {
           </div>
         )}
 
-        <Footer />
+        {tab !== 'messages' && <Footer />}
       </div>
     </div>
   );
