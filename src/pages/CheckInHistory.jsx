@@ -1,5 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { useCoachProfile } from '../utils/coach';
+import Avatar from '../components/Avatar';
 import { getCheckins, submitReply, markSeen } from '../utils/api';
 import { onlyCheckins } from '../utils/checkinKinds';
 import NavBar from '../components/NavBar';
@@ -52,9 +55,12 @@ const RATING_DETAILS = [
 ];
 
 // ===== Thread Message Display =====
-function ThreadMessage({ msg, isCoach }) {
+// v25: the coach shows with his own profile picture (initial as fallback).
+function ThreadMessage({ msg, isCoach, coach }) {
   const borderColor = isCoach ? 'border-l-[#C9A96E]/60' : 'border-l-green-600/60';
-  const label = isCoach ? <><img src="/icons/coach-response.png" alt="" className="w-8 h-8 inline" /> Coach</> : <><img src="/icons/client-reply.png" alt="" className="w-10 h-10 inline" /> You</>;
+  const label = isCoach
+    ? <><Avatar name={coach?.name || 'Oliver'} avatar={coach?.avatar} size="sm" className="inline-flex" /> {coach?.name || 'Oliver'}</>
+    : <><img src="/icons/client-reply.png" alt="" className="w-10 h-10 inline" /> You</>;
   const labelColor = isCoach ? 'text-gold-500' : 'text-green-400';
 
   return (
@@ -79,7 +85,7 @@ function ThreadMessage({ msg, isCoach }) {
 // ===== Thread (client side): coach's answer, replies, three write buttons =====
 // The client can add to a thread once the coach has answered. Messages without
 // a check-in live in the chat since v23 (pages/Messages).
-function ClientThread({ c, composing, setComposing, onReload }) {
+function ClientThread({ c, composing, setComposing, onReload, coach }) {
   const replies = c.replies || [];
   if (!c.coachResponse && replies.length === 0) return null;
   // The client answers once the coach has said something in this thread.
@@ -89,13 +95,14 @@ function ClientThread({ c, composing, setComposing, onReload }) {
   return (
     <div className="space-y-3 mt-4 pt-4 border-t border-gold-500/20">
       {/* Initial coach response */}
-      {c.coachResponse && <ThreadMessage msg={{ ...c.coachResponse, from: 'coach' }} isCoach={true} />}
+      {c.coachResponse && <ThreadMessage msg={{ ...c.coachResponse, from: 'coach' }} isCoach={true} coach={coach} />}
 
       {/* Replies thread */}
       {replies.map((reply, ri) => (
-        <ThreadMessage key={reply.id || ri} msg={reply} isCoach={reply.from === 'coach'} />
+        <ThreadMessage key={reply.id || ri} msg={reply} isCoach={reply.from === 'coach'} coach={coach} />
       ))}
 
+      <div id={`thread-${c.id}`} className="scroll-mb-40" />
       {/* Reply: three direct buttons (v22), one tap opens the matching mode */}
       {!coachSpoke ? null : openType ? (
         <MessageComposer
@@ -123,6 +130,12 @@ export default function CheckInHistory() {
   const [view, setView] = useState('list');
   // Open composer: { key: reply_<id>, type: video | audio | text }
   const [composing, setComposing] = useState(null);
+  const coach = useCoachProfile();
+  // v25: the «From Oliver» card on the start page opens /history?thread=<id> —
+  // jump to that check-in and show the end of its thread (newest part + buttons).
+  const [searchParams] = useSearchParams();
+  const focusId = searchParams.get('thread');
+  const jumpedRef = useRef(null);
 
   const loadCheckins = () => {
     getCheckins(user.id).then(setCheckins).catch(() => {});
@@ -133,6 +146,15 @@ export default function CheckInHistory() {
     // Mark as seen so badge clears
     markSeen(user.id).catch(() => {});
   }, [user.id]);
+
+  useEffect(() => {
+    if (!focusId || jumpedRef.current === focusId || !checkins.some(c => c.id === focusId)) return;
+    jumpedRef.current = focusId;
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`thread-${focusId}`) || document.getElementById(`checkin-${focusId}`);
+      el?.scrollIntoView({ block: 'center' });
+    });
+  }, [focusId, checkins]);
 
   // Charts use real check-ins only — messages (v22) have no scales.
   const chartData = [...onlyCheckins(checkins)].reverse().map(c => ({
@@ -230,7 +252,8 @@ export default function CheckInHistory() {
         {view === 'list' && (
           <div className="space-y-3">
             {checkins.map((c, i) => (
-              <div key={c.id} data-kind="checkin" className="animate-slide-up bg-forest-800 rounded-xl p-4 border border-forest-700/50"
+              <div key={c.id} id={`checkin-${c.id}`} data-kind="checkin" data-focused={c.id === focusId ? '1' : undefined}
+                   className={`animate-slide-up bg-forest-800 rounded-xl p-4 border scroll-mt-24 ${c.id === focusId ? 'border-gold-500/50' : 'border-forest-700/50'}`}
                    style={{ animationDelay: `${i * 0.05}s` }}>
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-warm-white text-base font-medium">{formatDate(c.date, c.createdAt)}</span>
@@ -260,7 +283,7 @@ export default function CheckInHistory() {
                   <AudioPlayer mediaKey={c.mediaPath} className="mt-3" />
                 )}
                 {/* Conversation Thread */}
-                <ClientThread c={c} composing={composing} setComposing={setComposing} onReload={loadCheckins} />
+                <ClientThread c={c} composing={composing} setComposing={setComposing} onReload={loadCheckins} coach={coach} />
               </div>
             ))}
           </div>

@@ -8,19 +8,19 @@ const supabase = getAdmin();
 // message; who wrote it, to whom and what it says is read from the database,
 // never taken from the request. Only the sender may announce a message, and
 // only while it is fresh — no replaying old messages into someone's phone.
+// v25: no Telegram line for chat messages any more (Oliver 04.12.: the in-app
+// badges and pushes work now; Telegram only announces check-ins).
 const FRESH_MS = 10 * 60 * 1000;
 
-/** Wording of push and Telegram line. Pure, exported for the tests. */
+/** Wording of the push. Pure, exported for the tests. */
 export function messageNotification(message, { clientName, coachName }) {
   const preview = messagePreview(message) || '(empty)';
   if (message.sender === 'client') {
     return {
-      telegram: `✉️ Nachricht von ${clientName}: ${preview}`,
       push: { title: `✉️ ${clientName}`, body: preview, url: `/coach/client/${message.client_id}?tab=messages` },
     };
   }
   return {
-    telegram: null,
     push: { title: coachName || 'Oliver', body: preview, url: '/messages' },
   };
 }
@@ -60,14 +60,6 @@ export default async function handler(req, res) {
     });
 
     if (message.sender === 'client') {
-      const token = process.env.TELEGRAM_BOT_TOKEN;
-      if (token && n.telegram) {
-        await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chat_id: '1379182535', text: n.telegram }),
-        }).catch(() => {});
-      }
       const { data: coaches } = await supabase.from('users').select('id').eq('role', 'coach');
       let sent = 0;
       for (const coach of coaches || []) {

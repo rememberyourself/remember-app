@@ -169,10 +169,12 @@ test('every recorder goes through utils/recordMedia (check-in and coach reply al
   }
   assert.match(readFileSync(new URL('../src/components/ChatView.jsx', import.meta.url), 'utf8'),
     /startRecording\(\{\s*type: 'audio'/, 'chat voice messages use the shared recorder, audio only');
-  for (const name of ['ClientDetail', 'ClientDashboard', 'CheckInHistory']) {
+  for (const name of ['ClientDetail', 'CheckInHistory']) {
     const src = readFileSync(new URL(`../src/pages/${name}.jsx`, import.meta.url), 'utf8');
     assert.match(src, /<MessageComposer/, `${name}: replies go through the shared composer`);
   }
+  // v25: the start page only links into the thread, it records nothing itself.
+  assert.doesNotMatch(readFileSync(new URL('../src/pages/ClientDashboard.jsx', import.meta.url), 'utf8'), /<MessageComposer/);
   const lib = readFileSync(new URL('../src/utils/recordMedia.js', import.meta.url), 'utf8');
   assert.match(lib, /captureStream\(/, 'video is recorded from the upright canvas, not the raw camera track');
 });

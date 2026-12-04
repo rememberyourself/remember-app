@@ -74,7 +74,6 @@ test('v23: old v22 message rows are never loaded as check-ins or counted twice',
     ['getCheckins', 'export async function createCheckin'],
     ['getClients', 'export async function getClientDetail'],
     ['getClientDetail', 'export async function createInvite'],
-    ['getLatestCoachResponse', '// ===== BADGE'],
     ['getUnreadResponseCount', 'export async function markResponsesSeen'],
     ['getUnreviewedCheckinCount', '// Apply a count'],
   ]) {
@@ -105,7 +104,8 @@ test('notification for a client message: no scales, a preview instead', async ()
   assert.equal(t.push.title, '✉️ Message from Test');
   assert.equal(t.push.body, 'Kurze Frage zu morgen');
   assert.equal(t.push.url, '/coach');
-  assert.doesNotMatch(t.telegram, /Heart|Mind|Presence/);
+  assert.equal(t.telegram, undefined, 'v25: messages announce by push only, no Telegram');
+  assert.doesNotMatch(t.push.body, /Heart|Mind|Presence/);
   assert.equal(messageNotification({ media_type: 'video' }, 'X').push.body, '🎥 Video message');
   assert.equal(messageNotification({ media_type: 'audio' }, 'X').push.body, '🎙 Voice message');
   const src = read('../api/process-checkin-background.mjs');
@@ -114,8 +114,8 @@ test('notification for a client message: no scales, a preview instead', async ()
 
 // --- Three direct buttons ----------------------------------------------------
 
-test('three direct buttons: 🎥 Video · 🎙 Voice · ✍️ Text', () => {
-  assert.deepEqual(COMPOSE_TYPES.map(t => t.label), ['🎥 Video', '🎙 Voice', '✍️ Text']);
+test('three direct buttons: Video · Voice · Text (v25: words, no emoji)', () => {
+  assert.deepEqual(COMPOSE_TYPES.map(t => t.label), ['Video', 'Voice', 'Text']);
   assert.deepEqual(COMPOSE_TYPES.map(t => t.type), ['video', 'audio', 'text']);
   const btn = read('../src/components/ComposeButtons.jsx');
   assert.match(btn, /COMPOSE_TYPES\.map/);
@@ -135,7 +135,9 @@ test('the single «Nachricht schreiben» button is gone; every check-in thread s
   // Since v23 only check-ins have a thread (messages are in the chat).
   assert.equal((coach.match(/<CoachThread /g) || []).length, 1);
 
-  for (const f of ['../src/pages/CheckInHistory.jsx', '../src/pages/ClientDashboard.jsx']) {
+  // v25: the start page card opens the thread in History instead of carrying
+  // its own buttons (scripts/test-home.mjs).
+  for (const f of ['../src/pages/CheckInHistory.jsx']) {
     const src = read(f);
     assert.match(src, /<ComposeButtons /, `${f}: client thread uses the three buttons`);
     assert.match(src, /initialType=\{/, `${f}: a tap opens the composer in that mode`);

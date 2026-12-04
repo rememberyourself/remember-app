@@ -148,7 +148,7 @@ export default function MessageComposer({
               className={`px-2 py-1 rounded-lg text-xs transition-colors ${
                 responseType === opt.type ? 'bg-gold-500/25 text-gold-400' : 'text-earth-500 hover:text-earth-300'
               }`}>
-              {opt.label.split(' ')[0]}
+              {opt.label}
             </button>
           ))}
         </div>

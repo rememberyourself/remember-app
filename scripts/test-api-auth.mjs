@@ -124,6 +124,7 @@ const EXPECTED = {
   'process-checkin-background.mjs': 'requireAuth',
   'process-reply.mjs': 'requireAuth',
   'notify-message.mjs': 'requireAuth',
+  'coach-profile.mjs': 'requireAuth',
 };
 
 test('every serverless endpoint calls a guard before doing work', () => {

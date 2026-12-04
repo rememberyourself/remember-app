@@ -14,7 +14,8 @@ function coachResponseKey(coachResponse) {
  * never guessed from the key itself. That is: the client's own avatar and
  * toolbox resources, the media of their own check-ins, the coach's answer to
  * those check-ins, every reply in their own threads (from either side), and
- * every voice message and attachment in their own chat (v23).
+ * every voice message and attachment in their own chat (v23), and the coach's
+ * profile picture (v25: shown in the chat header and on the start page).
  */
 export async function allowedMediaKeys(admin, appUserId) {
   const allowed = new Set();
@@ -32,6 +33,12 @@ export async function allowedMediaKeys(admin, appUserId) {
   if (Array.isArray(me?.resources)) {
     for (const r of me.resources) add(r?.filePath);
   }
+
+  const { data: coaches } = await admin
+    .from('users')
+    .select('avatar')
+    .eq('role', 'coach');
+  for (const c of Array.isArray(coaches) ? coaches : []) add(c?.avatar);
 
   const { data: checkins } = await admin
     .from('checkins')

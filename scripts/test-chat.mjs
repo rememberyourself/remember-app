@@ -88,7 +88,7 @@ test('office files, PDFs and photos are accepted', () => {
   assert.equal(checkChatFile({ name: 'x.pdf', type: 'application/pdf', size: 0 }).ok, false);
 });
 
-test('previews for push and Telegram', () => {
+test('previews for push', () => {
   assert.equal(messagePreview({ type: 'text', body: 'Hallo' }), 'Hallo');
   assert.equal(messagePreview({ type: 'audio', duration_ms: 42000 }), '🎙 Voice message 0:42');
   assert.equal(messagePreview({ type: 'file', media_name: 'Plan.pdf', media_path: 'k.pdf' }), '📎 Plan.pdf');
@@ -101,12 +101,14 @@ test('notification wording: client → coach opens the chat tab, coach → clien
   process.env.SUPABASE_SERVICE_KEY ||= 'test';
   const { messageNotification } = await import('../api/notify-message.mjs');
   const toCoach = messageNotification({ sender: 'client', client_id: 'abc', type: 'text', body: 'Frage' }, { clientName: 'Test' });
-  assert.equal(toCoach.telegram, '✉️ Nachricht von Test: Frage');
+  assert.equal(toCoach.telegram, undefined, 'v25: no Telegram line for chat messages');
+  assert.equal(toCoach.push.title, '✉️ Test');
+  assert.equal(toCoach.push.body, 'Frage');
   assert.equal(toCoach.push.url, '/coach/client/abc?tab=messages');
   const toClient = messageNotification({ sender: 'coach', client_id: 'abc', type: 'audio', duration_ms: 3000 }, { clientName: 'Test', coachName: 'Oliver' });
   assert.equal(toClient.push.title, 'Oliver');
   assert.equal(toClient.push.url, '/messages');
-  assert.equal(toClient.telegram, null, 'no Telegram line for the coach\'s own message');
+  assert.equal(toClient.telegram, undefined, 'no Telegram line for the coach\'s own message');
 });
 
 // --- the database guard (migration 006) --------------------------------------

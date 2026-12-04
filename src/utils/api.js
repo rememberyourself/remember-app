@@ -405,41 +405,17 @@ export async function submitReply(checkinId, { from, type, text, mediaPath }) {
   return result;
 }
 
-// ===== LATEST COACH RESPONSE (for client dashboard) =====
+// ===== LAST SEEN (for the «From Oliver» card on the client start page) =====
+// v25: the card itself is computed from getCheckins() (latestCoachThread), so
+// coach replies in a thread (video, voice) count too, not only the first answer.
 
-export async function getLatestCoachResponse(clientId) {
-  const { data: checkins } = await supabase
-    .from('checkins')
-    .select('*')
-    .eq('user_id', clientId)
-    .neq('kind', 'message') // answers to check-ins only; messages are in the chat
-    .not('coach_response', 'is', null)
-    .order('created_at', { ascending: false })
-    .limit(1);
-
-  if (!checkins || checkins.length === 0) return null;
-
-  const checkin = formatCheckin(checkins[0]);
-
-  // Fetch replies
-  const { data: replies } = await supabase
-    .from('replies')
-    .select('*')
-    .eq('checkin_id', checkin.id)
-    .order('timestamp', { ascending: true });
-  checkin.replies = (replies || []).map(formatReply);
-
-  // Check if there's a new response
-  const { data: userData } = await supabase
+export async function getLastSeen(clientId) {
+  const { data } = await supabase
     .from('users')
     .select('last_seen')
     .eq('id', clientId)
     .single();
-  const lastSeen = userData?.last_seen;
-  const responseTimestamp = checkin.coachResponse?.timestamp;
-  checkin.hasNewResponse = !!(responseTimestamp && (!lastSeen || new Date(responseTimestamp) > new Date(lastSeen)));
-
-  return checkin;
+  return data?.last_seen || null;
 }
 
 // ===== BADGE / UNREAD COUNT =====

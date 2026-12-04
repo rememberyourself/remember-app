@@ -4,12 +4,13 @@ import { getAdmin, requireAuth, ownsCheckin } from './_lib/auth.mjs';
 const supabase = getAdmin();
 
 // v20: the AI analysis is gone. This endpoint only sends notifications now
-// (Telegram + coach push). No Whisper, no Anthropic, nothing that can fail
+// (Telegram + coach push for check-ins). No Whisper, no Anthropic, nothing that can fail
 // with a provider error the coach then has to read on the check-in card.
 
 /**
  * Wording for a client's message without a check-in (v22): no scales, just a
- * preview. Exported pure for the tests.
+ * preview. Exported pure for the tests. Push only since v25 — Telegram
+ * announces check-ins, not messages.
  */
 export function messageNotification(checkin, clientName) {
   const type = checkin.media_type || 'text';
@@ -17,21 +18,12 @@ export function messageNotification(checkin, clientName) {
     : type === 'audio' ? '🎙 Voice message'
     : (checkin.text_note || '').substring(0, 100) || '(empty)';
   return {
-    telegram: `✉️ Message from ${clientName}\n${preview}`,
     push: { title: `✉️ Message from ${clientName}`, body: preview, url: '/coach' },
   };
 }
 
 async function sendMessageNotifications(checkin, clientName) {
   const n = messageNotification(checkin, clientName);
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  if (token) {
-    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: '1379182535', text: n.telegram }),
-    }).catch(() => {});
-  }
   try {
     const { data: coaches } = await supabase.from('users').select('id').eq('role', 'coach');
     for (const coach of coaches || []) {

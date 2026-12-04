@@ -48,11 +48,13 @@ test('signedReadUrl signs against the S3 endpoint, not a public domain', async (
 
 // --- authorisation -----------------------------------------------------------
 
-function fakeAdmin({ me = {}, checkins = [], replies = [], messages = [] } = {}) {
+function fakeAdmin({ me = {}, coaches = [], checkins = [], replies = [], messages = [] } = {}) {
   return {
     from(table) {
       if (table === 'users') {
-        return { select: () => ({ eq: () => ({ single: async () => ({ data: me }) }) }) };
+        return { select: () => ({ eq: (col) => (col === 'role'
+          ? Promise.resolve({ data: coaches })
+          : { single: async () => ({ data: me }) }) }) };
       }
       if (table === 'checkins') {
         return { select: () => ({ eq: async (_col, userId) => ({ data: checkins.filter(c => c.user_id === userId) }) }) };
@@ -75,6 +77,7 @@ const COACH = { id: 'u-coach', role: 'coach' };
 
 const fixture = {
   me: { avatar: 'avatar-mine.jpg', resources: [{ filePath: 'handout.pdf' }, { filePath: null }] },
+  coaches: [{ avatar: 'coach-face.jpg' }, { avatar: null }],
   checkins: [
     { id: 'c1', user_id: 'u-client', media_path: 'mine.webm', coach_response: { mediaPath: 'answer.webm' } },
     { id: 'c9', user_id: 'u-other', media_path: 'someone-else.webm', coach_response: null },
@@ -95,8 +98,8 @@ const fixture = {
 test('a client may read exactly their own media', async () => {
   const allowed = await allowedMediaKeys(fakeAdmin(fixture), CLIENT.id);
   assert.deepEqual([...allowed].sort(), [
-    'answer.webm', 'avatar-mine.jpg', 'chat-file.pdf', 'chat-voice.m4a', 'coach-reply.webm', 'handout.pdf',
-    'mine.webm', 'my-reply.webm',
+    'answer.webm', 'avatar-mine.jpg', 'chat-file.pdf', 'chat-voice.m4a', 'coach-face.jpg', 'coach-reply.webm',
+    'handout.pdf', 'mine.webm', 'my-reply.webm',
   ]);
   assert.ok(!allowed.has('foreign-chat.pdf'), 'another client\'s chat attachment');
   assert.ok(!allowed.has('someone-else.webm'));
