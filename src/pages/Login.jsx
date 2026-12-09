@@ -52,6 +52,7 @@ export default function Login() {
     setLoading(true);
     try {
       if (value.includes('@')) {
+        setEmail(value.toLowerCase());
         await sendCode(value.toLowerCase());
       } else {
         // Coach (and older test accounts): personal code, as before.
