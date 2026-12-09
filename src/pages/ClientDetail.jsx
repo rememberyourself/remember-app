@@ -392,12 +392,12 @@ export default function ClientDetail() {
         <div data-tabs className={`flex bg-forest-800 rounded-lg p-1 ${tab === 'messages' ? '' : 'mb-6'}`}>
           {['overview', 'checkins', 'messages', 'resources'].map(t => (
             <button key={t} onClick={() => setTab(t)} data-tab={t}
-              className={`flex-1 px-1.5 py-2 rounded text-xs uppercase tracking-wide transition-colors inline-flex items-center justify-center gap-1 ${
+              className={`flex-1 min-w-0 px-1 py-2 rounded text-xs uppercase tracking-wide transition-colors inline-flex items-center justify-center gap-1 ${
                 tab === t ? 'bg-forest-700 text-gold-500' : 'text-earth-500 hover:text-earth-400'
               }`}>
-              {t === 'resources' ? 'Resources' : t === 'messages' ? 'Messages' : t}
+              <span className="truncate">{t === 'resources' ? 'Resources' : t === 'messages' ? 'Messages' : t}</span>
               {t === 'messages' && unreadMessages > 0 && tab !== 'messages' && (
-                <span data-tab-badge className="min-w-[18px] h-[18px] px-1 bg-red-500 text-white text-[10px] font-bold rounded-full inline-flex items-center justify-center normal-case">
+                <span data-tab-badge className="shrink-0 min-w-[18px] h-[18px] px-1 bg-red-500 text-white text-[10px] font-bold rounded-full inline-flex items-center justify-center normal-case">
                   {unreadMessages}
                 </span>
               )}

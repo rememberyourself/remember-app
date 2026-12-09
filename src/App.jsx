@@ -363,7 +363,7 @@ function AppRoutes() {
   );
 }
 
-console.log('[Remember] v28 loaded');
+console.log('[Remember] v29 loaded');
 
 export default function App() {
   return (

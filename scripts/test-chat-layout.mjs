@@ -74,8 +74,25 @@ test('no emoji in any UI string (push and Telegram texts excepted)', () => {
   assert.match(read('src/pages/CoachDashboard.jsx'), /data-client-messages[\s\S]{0,200}<MailIcon/);
 });
 
-test('version v28 everywhere it is shown', () => {
-  assert.match(read('public/sw.js'), /remember-v28/);
-  assert.match(read('src/components/Footer.jsx'), />v28</);
-  assert.match(read('src/App.jsx'), /\[Remember\] v28 loaded/);
+test('version v29 everywhere it is shown', () => {
+  assert.match(read('public/sw.js'), /remember-v29/);
+  assert.match(read('src/components/Footer.jsx'), />v29</);
+  assert.match(read('src/App.jsx'), /\[Remember\] v29 loaded/);
+});
+
+// v29 (09.12.2026): on the iPhone the whole app looked zoomed out and every field
+// zoomed in when tapped. iOS widens the layout as soon as anything is wider than the screen.
+test('no zoom-out on iOS: shrink-to-fit off, no sideways overflow, tabs may shrink', () => {
+  const viewport = read('index.html').match(/<meta name="viewport" content="([^"]+)"/)?.[1];
+  assert.ok(viewport, 'viewport meta present');
+  assert.match(viewport, /width=device-width/);
+  assert.match(viewport, /shrink-to-fit=no/);
+  // Zooming in stays possible (accessibility).
+  assert.doesNotMatch(viewport, /user-scalable=no|maximum-scale/);
+  const css = code(read('src/index.css'));
+  assert.match(css, /html\s*\{\s*overflow-x:\s*hidden;/);
+  // Never on body: the sticky client head + tabs would stop sticking.
+  assert.doesNotMatch(css, /body[^{]*\{[^}]*overflow-x/);
+  const detail = code(read('src/pages/ClientDetail.jsx'));
+  assert.match(detail, /data-tab=\{t\}\s*className=\{`flex-1 min-w-0 /);
 });

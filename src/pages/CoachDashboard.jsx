@@ -231,7 +231,7 @@ export default function CoachDashboard() {
               <div className="bg-forest-900 rounded-lg p-3 text-center">
                 {inviteResult.ok ? (
                   inviteResult.mailSent
-                    ? <p className="text-earth-300 text-sm">Welcome mail sent to <span className="text-gold-500">{inviteResult.email}</span></p>
+                    ? <p className="text-earth-300 text-sm">Welcome mail sent to <span className="text-gold-500 break-all">{inviteResult.email}</span></p>
                     : <p className="text-red-400 text-sm">Client created, but the welcome mail failed. They can still log in: the app sends a login code to their email.</p>
                 ) : (
                   <p className="text-red-400 text-sm">{inviteResult.message}</p>
@@ -264,7 +264,7 @@ export default function CoachDashboard() {
                         />
                       </div>
                       {client.email ? (
-                        <p className="text-earth-500 text-xs">Logs in with {client.email}</p>
+                        <p className="text-earth-500 text-xs break-all">Logs in with {client.email}</p>
                       ) : (
                       <div>
                         <label className="text-earth-400 text-xs uppercase tracking-wider">Login Code</label>
@@ -321,7 +321,7 @@ export default function CoachDashboard() {
                         <h3 className="text-warm-white text-sm font-medium">{client.name}</h3>
                         <div className="flex items-center gap-2 mt-0.5">
                           {client.email ? (
-                            <span className="text-earth-400 text-xs truncate">{client.email}</span>
+                            <span className="text-earth-400 text-xs truncate min-w-0">{client.email}</span>
                           ) : (
                             <span className="text-gold-500 font-mono text-xs tracking-widest bg-gold-500/10 px-2 py-0.5 rounded">
                               {client.code}

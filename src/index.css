@@ -161,3 +161,11 @@ input[type="range"]::-moz-range-thumb {
 @media (hover: none) and (pointer: coarse) {
   input, textarea, select { font-size: 16px !important; }
 }
+
+/* v29: Ist irgendein Element breiter als der Bildschirm, zieht iOS die Layoutbreite auf
+   (Safari «shrink-to-fit»): die ganze App wirkt rausgezoomt, und jedes Feld zoomt beim
+   Antippen hinein. Darum: kein seitlicher Überlauf auf der Seite. Nur html, nicht body:
+   overflow auf body würde body zum Scroll-Container machen, und die sticky Köpfe
+   (Klient + Reiter) blieben nicht mehr stehen. Lange Wörter/Adressen umbrechen. */
+html { overflow-x: hidden; }
+body { overflow-wrap: break-word; }

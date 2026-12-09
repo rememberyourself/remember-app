@@ -189,7 +189,7 @@ export default function Login() {
                   autoFocus
                 />
                 <p className="text-earth-500 text-xs text-center mt-2">
-                  If <span className="text-earth-300">{email}</span> is invited, a code is on its way. It is valid for 10 minutes.
+                  If <span className="text-earth-300 break-all">{email}</span> is invited, a code is on its way. It is valid for 10 minutes.
                 </p>
               </div>
 
