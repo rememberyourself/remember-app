@@ -44,11 +44,11 @@ Schön, dass du dabei bist. Die Remember App ist unser täglicher Faden zwischen
    - Android (Chrome): Tippe auf das Menü «⋮» und dann auf «Zum Startbildschirm hinzufügen» oder «App installieren».
 3. Öffne die App vom Home-Bildschirm aus und gib deine Mailadresse ein. Innert weniger Sekunden bekommst du einen Login-Code per Mail. Gib ihn ein, danach bleibst du eingeloggt.
 
-**Der tägliche Check-in (etwa 3 bis 5 Minuten)**
-Einmal am Tag, frühmorgens (Montag bis Freitag), nimmst du dir ein paar Minuten für dich:
+**Der tägliche Check-in (etwa 3 bis 5 Minuten, Montag bis Freitag)**
+Am besten am Morgen, gleich nach deiner Praxis, zum Beispiel Atemarbeit oder Meditation. Später am Tag oder abends geht auch.
 - Fünf Skalen von 1 bis 10: Herz, Kopf, Präsenz, Energie, Verbindung zu anderen. Nicht lange überlegen, die erste Zahl stimmt meistens.
-- Abhaken, was du gemacht hast: Meditation, Atemarbeit, Bewegung, Natur.
-- Dann erzählst du, wie es dir geht. Am liebsten per Video, ein bis zwei Minuten reichen. Sprachnachricht oder Text gehen auch.
+- Deine Praktiken: Meditation, Atemarbeit, Bewegung, Natur. Hake ab, was du gemacht hast oder heute sicher noch machst. Den Rest lässt du leer.
+- Dann erzählst du, wie es dir geht (oder du antwortest auf die Frage, die wir abgemacht haben). Am liebsten per Video, ein bis zwei Minuten reichen. Sprachnachricht oder Text gehen auch.
 
 Was ich mir wünsche: Ehrlichkeit statt Perfektion. Ein Check-in an einem schweren Tag ist mehr wert als ein schöner Text an einem guten. Verpasst du einen Tag, machst du am nächsten einfach weiter.
 
@@ -75,11 +75,11 @@ Good to have you here. The Remember app is our daily thread between sessions.
    - Android (Chrome): tap the menu «⋮», then «Add to Home screen» or «Install app».
 3. Open the app from your home screen and enter your email address. You'll receive a login code by email within a few seconds. Enter it, and you'll stay logged in after that.
 
-**Your daily check-in (about 3 to 5 minutes)**
-Once a day, early in the morning (Monday to Friday), take a few minutes for yourself:
+**Your daily check-in (about 3 to 5 minutes, Monday to Friday)**
+Best in the morning, right after your practice, for example breathwork or meditation. Later in the day or in the evening works too.
 - Five scales from 1 to 10: Heart Connection, Mind Activity, Presence, Energy Level, Connection to Others. Don't think too long, the first number is usually the right one.
-- Tick what you did: Meditation, Breathwork, Exercise, Nature.
-- Then tell me how you are. Video works best, one to two minutes is enough. A voice note or text works too.
+- Your practices: Meditation, Breathwork, Exercise, Nature. Tick what you've done or know you'll still do today. Leave the rest blank.
+- Then tell me how you are (or answer the prompt we agreed on). Video works best, one to two minutes is enough. A voice note or text works too.
 
 What I ask of you: honesty, not perfection. A check-in on a hard day is worth more than a polished one on a good day. If you miss a day, simply pick it up the next.
 

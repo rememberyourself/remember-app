@@ -144,7 +144,8 @@ test('mail: welcome text is the template, placeholders filled, coaching signatur
   assert.match(mail.text, /iPhone \(Safari\)/);
   assert.match(mail.text, /Android \(Chrome\)/);
   assert.match(mail.text, /etwa 3 bis 5 Minuten/);
-  assert.match(mail.text, /frühmorgens \(Montag bis Freitag\)/);
+  assert.match(mail.text, /3 bis 5 Minuten, Montag bis Freitag/);
+  assert.match(mail.text, /gleich nach deiner Praxis/);
   assert.match(mail.text, /ein bis zwei Minuten reichen/);
   assert.match(mail.text, /REMEMBER YOURSELF\n\+41 79 209 81 68 · www\.rememberyourself\.ch/);
   assert.doesNotMatch(mail.text + mail.html, /\{Vorname\}|\{CODE\}|\{APP-LINK\}|\*\*|\[\[/);
