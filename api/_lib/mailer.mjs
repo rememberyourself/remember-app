@@ -4,7 +4,7 @@
 // scope and nothing else — the app must never be able to read the mailbox.
 // sendMail() checks the scope Google reports and refuses anything broader.
 
-import { pickTemplate, fillTemplate } from './mailTemplates.mjs';
+import { pickTemplate, fillTemplate, programLine } from './mailTemplates.mjs';
 
 const SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 const FROM = 'Oliver Rust <yes@oliverrust.ch>';
@@ -69,10 +69,12 @@ export function renderBody(body, code) {
   return { text: `${text}\n\n${SIGNATURE_TEXT}\n`, html };
 }
 
-/** Build the finished mail for a template kind ('welcome' | 'code'). */
-export function composeMail(kind, { language, firstName, code, to }) {
+/** Build the finished mail for a template kind ('welcome' | 'code').
+ *  The welcome mail needs the booked programme and throws without one. */
+export function composeMail(kind, { language, firstName, code, to, program }) {
   const tpl = pickTemplate(kind, language);
   const vars = { firstName, code, appLink: appUrl() };
+  if (kind === 'welcome') vars.programLine = programLine(program, language);
   const subject = fillTemplate(tpl.subject, vars);
   const { text, html } = renderBody(fillTemplate(tpl.body, vars), code);
   return { to, subject, text, html };

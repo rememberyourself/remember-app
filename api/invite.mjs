@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { requireCoach } from './_lib/auth.mjs';
 import { normalizeEmail, issueCode, supabaseStore } from './_lib/loginCodes.mjs';
 import { composeMail, sendMail, firstName } from './_lib/mailer.mjs';
+import { isProgram } from './_lib/mailTemplates.mjs';
 
 // v27: the coach invites a client by email address. The client gets a welcome
 // mail with a one-time code and logs in with address + code from then on.
@@ -16,14 +17,20 @@ export default async function handler(req, res) {
   if (!ctx) return;
   const supabase = ctx.admin;
 
-  const { name, email: rawEmail, language: rawLanguage } = req.body || {};
+  const { name, email: rawEmail, language: rawLanguage, program } = req.body || {};
   const email = normalizeEmail(rawEmail);
-  const language = rawLanguage === 'en' ? 'en' : 'de';
+  // English is the default; German only when asked for.
+  const language = rawLanguage === 'de' ? 'de' : 'en';
   if (!name || !name.trim()) {
     return res.status(400).json({ error: 'Name required' });
   }
   if (!email) {
     return res.status(400).json({ error: 'Valid email required' });
+  }
+  // The programme only picks the reply line in the welcome mail. It is not
+  // stored (users has no column for it).
+  if (!isProgram(program)) {
+    return res.status(400).json({ error: 'Programme required' });
   }
 
   try {
@@ -66,7 +73,7 @@ export default async function handler(req, res) {
     let mailSent = false;
     try {
       const code = await issueCode(supabaseStore(supabase), email);
-      await sendMail(composeMail('welcome', { language, firstName: firstName(name), code, to: email }));
+      await sendMail(composeMail('welcome', { language, firstName: firstName(name), code, to: email, program }));
       mailSent = true;
     } catch (err) {
       console.error('Welcome mail failed:', err.message);

@@ -7,6 +7,9 @@ import Footer from '../components/Footer';
 import Avatar from '../components/Avatar';
 import { MailIcon, SproutIcon } from '../components/LineIcons';
 
+// Booked programme, picks the reply line in the welcome mail (api/_lib/mailTemplates.mjs).
+const PROGRAMS = ['THE RETURN', 'THE RETURN INTENSIVE', 'THE ANCHOR'];
+
 export default function CoachDashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -14,7 +17,8 @@ export default function CoachDashboard() {
   const [showInvite, setShowInvite] = useState(false);
   const [inviteName, setInviteName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteLanguage, setInviteLanguage] = useState('de');
+  const [inviteLanguage, setInviteLanguage] = useState('en');
+  const [inviteProgram, setInviteProgram] = useState('');
   const [inviteBusy, setInviteBusy] = useState(false);
   const [inviteResult, setInviteResult] = useState(null);
   // Manage mode
@@ -79,14 +83,15 @@ export default function CoachDashboard() {
   };
 
   const handleInvite = async () => {
-    if (!inviteName.trim() || !inviteEmail.trim() || inviteBusy) return;
+    if (!inviteName.trim() || !inviteEmail.trim() || !inviteProgram || inviteBusy) return;
     setInviteBusy(true);
     setInviteResult(null);
     try {
-      const result = await createInvite({ name: inviteName.trim(), email: inviteEmail.trim(), language: inviteLanguage });
+      const result = await createInvite({ name: inviteName.trim(), email: inviteEmail.trim(), language: inviteLanguage, program: inviteProgram });
       setInviteResult({ ok: true, email: result.email, mailSent: result.mailSent });
       setInviteName('');
       setInviteEmail('');
+      setInviteProgram('');
       loadClients();
     } catch (err) {
       setInviteResult({ ok: false, message: err.message });
@@ -197,16 +202,26 @@ export default function CoachDashboard() {
                 className="w-full bg-forest-900 border border-forest-600 rounded-lg px-3 py-2 text-warm-white placeholder-earth-700 focus:outline-none focus:border-gold-500/50 text-sm"
                 onKeyDown={(e) => e.key === 'Enter' && handleInvite()}
               />
+              <select
+                value={inviteProgram}
+                onChange={(e) => setInviteProgram(e.target.value)}
+                aria-label="Programme"
+                required
+                className={`w-full bg-forest-900 border border-forest-600 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-gold-500/50 ${inviteProgram ? 'text-warm-white' : 'text-earth-700'}`}
+              >
+                <option value="" disabled>Programme...</option>
+                {PROGRAMS.map((p) => <option key={p} value={p}>{p}</option>)}
+              </select>
               <div className="flex gap-2">
                 <div className="flex rounded-lg border border-forest-600 overflow-hidden" role="group" aria-label="Mail language">
-                  {['de', 'en'].map((lang) => (
+                  {['en', 'de'].map((lang) => (
                     <button key={lang} type="button" onClick={() => setInviteLanguage(lang)}
                       className={`px-3 py-2 text-xs uppercase tracking-wider transition-colors ${inviteLanguage === lang ? 'bg-gold-500/20 text-gold-500' : 'bg-forest-900 text-earth-500'}`}>
                       {lang}
                     </button>
                   ))}
                 </div>
-                <button onClick={handleInvite} disabled={inviteBusy || !inviteName.trim() || !inviteEmail.trim()}
+                <button onClick={handleInvite} disabled={inviteBusy || !inviteName.trim() || !inviteEmail.trim() || !inviteProgram}
                   className="flex-1 bg-gold-500 text-forest-900 px-4 py-2 rounded-lg text-sm font-medium hover:bg-gold-400 disabled:opacity-40 transition-colors">
                   {inviteBusy ? 'Sending...' : 'Invite + send welcome mail'}
                 </button>

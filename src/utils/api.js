@@ -192,11 +192,11 @@ export async function getClientDetail(userId) {
   };
 }
 
-export async function createInvite({ name, email, language }) {
+export async function createInvite({ name, email, language, program }) {
   // Server side: creates the auth user and sends the welcome mail with a code.
   const res = await authFetch('/api/invite', {
     method: 'POST',
-    body: { name, email, language },
+    body: { name, email, language, program },
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Failed to create invite');
