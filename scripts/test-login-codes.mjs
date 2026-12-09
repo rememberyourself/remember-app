@@ -202,12 +202,12 @@ for (const language of ['de', 'en']) {
 const EXPECTED_LINES = {
   de: {
     'THE RETURN': 'Ich lese jeden Check-in und antworte dir mehrmals pro Woche, per Video, Sprachnachricht oder Text.',
-    'THE RETURN INTENSIVE': 'Ich lese jeden Check-in, und du bekommst jeden Tag innert 24 Stunden eine Sprachnachricht von mir.',
+    'THE RETURN INTENSIVE': 'Ich lese jeden Check-in, und du bekommst an jedem Werktag innert 24 Stunden eine Sprachnachricht von mir.',
     'THE ANCHOR': 'Ich lese jeden Check-in und antworte, wenn es etwas zu spiegeln gibt. Zwischen unseren monatlichen Sessions erreichst du mich hier.',
   },
   en: {
     'THE RETURN': 'I read every check-in and reply several times a week, by video, voice note or text.',
-    'THE RETURN INTENSIVE': "I read every check-in, and you'll get a voice reply from me within 24 hours, every day.",
+    'THE RETURN INTENSIVE': "I read every check-in, and you'll get a voice reply from me within 24 hours, every weekday.",
     'THE ANCHOR': "I read every check-in and reply when there's something to mirror back. Between our monthly sessions, this is where you reach me.",
   },
 };
