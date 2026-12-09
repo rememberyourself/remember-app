@@ -13,7 +13,10 @@ export default function CoachDashboard() {
   const [clients, setClients] = useState([]);
   const [showInvite, setShowInvite] = useState(false);
   const [inviteName, setInviteName] = useState('');
-  const [newCode, setNewCode] = useState('');
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteLanguage, setInviteLanguage] = useState('de');
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [inviteResult, setInviteResult] = useState(null);
   // Manage mode
   const [manageMode, setManageMode] = useState(false);
   const [editingClient, setEditingClient] = useState(null);
@@ -76,24 +79,37 @@ export default function CoachDashboard() {
   };
 
   const handleInvite = async () => {
-    if (!inviteName.trim()) return;
-    const result = await createInvite(inviteName.trim());
-    setNewCode(result.code);
-    setInviteName('');
-    loadClients();
+    if (!inviteName.trim() || !inviteEmail.trim() || inviteBusy) return;
+    setInviteBusy(true);
+    setInviteResult(null);
+    try {
+      const result = await createInvite({ name: inviteName.trim(), email: inviteEmail.trim(), language: inviteLanguage });
+      setInviteResult({ ok: true, email: result.email, mailSent: result.mailSent });
+      setInviteName('');
+      setInviteEmail('');
+      loadClients();
+    } catch (err) {
+      setInviteResult({ ok: false, message: err.message });
+    } finally {
+      setInviteBusy(false);
+    }
   };
 
   const handleEdit = (client) => {
     setEditingClient(client.id);
     setEditName(client.name);
-    setEditCode(client.code);
+    setEditCode(client.email ? '' : client.code);
     setEditError('');
   };
 
   const handleSaveEdit = async () => {
-    if (!editName.trim() || !editCode.trim()) return;
+    const mailClient = clients.find((c) => c.id === editingClient)?.email;
+    if (!editName.trim() || (!mailClient && !editCode.trim())) return;
     try {
-      await updateClient(editingClient, { name: editName.trim(), code: editCode.trim().toUpperCase() });
+      // Mail clients have no login code to edit, only the name.
+      await updateClient(editingClient, mailClient
+        ? { name: editName.trim() }
+        : { name: editName.trim(), code: editCode.trim().toUpperCase() });
       setEditingClient(null);
       setEditError('');
       loadClients();
@@ -162,24 +178,49 @@ export default function CoachDashboard() {
         {showInvite && (
           <div className="animate-slide-up bg-forest-800 rounded-xl p-5 border border-forest-700/50 mb-6">
             <h3 className="text-warm-white font-medium mb-3">Invite New Client</h3>
-            <div className="flex gap-2 mb-3">
+            <div className="space-y-2 mb-3">
               <input
                 type="text"
                 value={inviteName}
                 onChange={(e) => setInviteName(e.target.value)}
                 placeholder="Client name..."
-                className="flex-1 bg-forest-900 border border-forest-600 rounded-lg px-3 py-2 text-warm-white placeholder-earth-700 focus:outline-none focus:border-gold-500/50 text-sm"
+                className="w-full bg-forest-900 border border-forest-600 rounded-lg px-3 py-2 text-warm-white placeholder-earth-700 focus:outline-none focus:border-gold-500/50 text-sm"
+              />
+              <input
+                type="email"
+                inputMode="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+                placeholder="Email address..."
+                className="w-full bg-forest-900 border border-forest-600 rounded-lg px-3 py-2 text-warm-white placeholder-earth-700 focus:outline-none focus:border-gold-500/50 text-sm"
                 onKeyDown={(e) => e.key === 'Enter' && handleInvite()}
               />
-              <button onClick={handleInvite}
-                className="bg-gold-500 text-forest-900 px-4 py-2 rounded-lg text-sm font-medium hover:bg-gold-400 transition-colors">
-                Create
-              </button>
+              <div className="flex gap-2">
+                <div className="flex rounded-lg border border-forest-600 overflow-hidden" role="group" aria-label="Mail language">
+                  {['de', 'en'].map((lang) => (
+                    <button key={lang} type="button" onClick={() => setInviteLanguage(lang)}
+                      className={`px-3 py-2 text-xs uppercase tracking-wider transition-colors ${inviteLanguage === lang ? 'bg-gold-500/20 text-gold-500' : 'bg-forest-900 text-earth-500'}`}>
+                      {lang}
+                    </button>
+                  ))}
+                </div>
+                <button onClick={handleInvite} disabled={inviteBusy || !inviteName.trim() || !inviteEmail.trim()}
+                  className="flex-1 bg-gold-500 text-forest-900 px-4 py-2 rounded-lg text-sm font-medium hover:bg-gold-400 disabled:opacity-40 transition-colors">
+                  {inviteBusy ? 'Sending...' : 'Invite + send welcome mail'}
+                </button>
+              </div>
             </div>
-            {newCode && (
+            {inviteResult && (
               <div className="bg-forest-900 rounded-lg p-3 text-center">
-                <p className="text-earth-400 text-xs mb-1">Share this code:</p>
-                <p className="text-gold-500 text-xl font-mono tracking-widest">{newCode}</p>
+                {inviteResult.ok ? (
+                  inviteResult.mailSent
+                    ? <p className="text-earth-300 text-sm">Welcome mail sent to <span className="text-gold-500">{inviteResult.email}</span></p>
+                    : <p className="text-red-400 text-sm">Client created, but the welcome mail failed. They can still log in with their email: the login screen sends a new code.</p>
+                ) : (
+                  <p className="text-red-400 text-sm">{inviteResult.message}</p>
+                )}
               </div>
             )}
           </div>
@@ -207,6 +248,9 @@ export default function CoachDashboard() {
                           className="w-full bg-forest-900 border border-forest-600 rounded-lg px-3 py-2 text-warm-white focus:outline-none focus:border-gold-500/50 text-sm mt-1"
                         />
                       </div>
+                      {client.email ? (
+                        <p className="text-earth-500 text-xs">Logs in with {client.email}</p>
+                      ) : (
                       <div>
                         <label className="text-earth-400 text-xs uppercase tracking-wider">Login Code</label>
                         <input
@@ -217,6 +261,7 @@ export default function CoachDashboard() {
                           className="w-full bg-forest-900 border border-forest-600 rounded-lg px-3 py-2 text-gold-500 font-mono tracking-widest focus:outline-none focus:border-gold-500/50 text-sm mt-1"
                         />
                       </div>
+                      )}
                       {editError && <p className="text-red-400 text-xs">{editError}</p>}
                       <div className="flex gap-2">
                         <button
@@ -260,9 +305,13 @@ export default function CoachDashboard() {
                       <div className="flex-1 min-w-0">
                         <h3 className="text-warm-white text-sm font-medium">{client.name}</h3>
                         <div className="flex items-center gap-2 mt-0.5">
-                          <span className="text-gold-500 font-mono text-xs tracking-widest bg-gold-500/10 px-2 py-0.5 rounded">
-                            {client.code}
-                          </span>
+                          {client.email ? (
+                            <span className="text-earth-400 text-xs truncate">{client.email}</span>
+                          ) : (
+                            <span className="text-gold-500 font-mono text-xs tracking-widest bg-gold-500/10 px-2 py-0.5 rounded">
+                              {client.code}
+                            </span>
+                          )}
                           <span className="text-earth-600 text-xs">
                             {formatDate(client.createdAt)}
                           </span>
@@ -359,7 +408,7 @@ export default function CoachDashboard() {
           <div className="text-center py-16">
             <div className="mb-4 flex justify-center text-gold-500"><SproutIcon size={40} stroke={1.25} /></div>
             <p className="text-earth-500 mb-2">No clients yet</p>
-            <p className="text-earth-600 text-sm">Create an invite code to get started</p>
+            <p className="text-earth-600 text-sm">Invite a client by email to get started</p>
           </div>
         )}
 

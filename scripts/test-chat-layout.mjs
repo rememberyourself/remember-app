@@ -74,8 +74,8 @@ test('no emoji in any UI string (push and Telegram texts excepted)', () => {
   assert.match(read('src/pages/CoachDashboard.jsx'), /data-client-messages[\s\S]{0,200}<MailIcon/);
 });
 
-test('version v26 everywhere it is shown', () => {
-  assert.match(read('public/sw.js'), /remember-v26/);
-  assert.match(read('src/components/Footer.jsx'), />v26</);
-  assert.match(read('src/App.jsx'), /\[Remember\] v26 loaded/);
+test('version v27 everywhere it is shown', () => {
+  assert.match(read('public/sw.js'), /remember-v27/);
+  assert.match(read('src/components/Footer.jsx'), />v27</);
+  assert.match(read('src/App.jsx'), /\[Remember\] v27 loaded/);
 });

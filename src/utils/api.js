@@ -135,7 +135,7 @@ export async function getClients() {
       id: u.id, name: u.name, avatar: u.avatar || null,
       lastCheckin: realCheckins[0]?.date || null,
       totalCheckins: realCheckins.length, streak,
-      code: u.code, createdAt: u.created_at || null,
+      code: u.code, email: u.email || null, language: u.language || 'de', createdAt: u.created_at || null,
       hasNewCheckins: unseenCount > 0,
       unseenCount,
       unrespondedCount,
@@ -192,14 +192,15 @@ export async function getClientDetail(userId) {
   };
 }
 
-export async function createInvite(name) {
-  // This needs server-side (service role key) to create auth user
+export async function createInvite({ name, email, language }) {
+  // Server side: creates the auth user and sends the welcome mail with a code.
   const res = await authFetch('/api/invite', {
     method: 'POST',
-    body: { name },
+    body: { name, email, language },
   });
-  if (!res.ok) throw new Error('Failed to create invite');
-  return res.json();
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Failed to create invite');
+  return data;
 }
 
 export async function updateClient(clientId, data) {

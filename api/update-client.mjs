@@ -20,6 +20,13 @@ export default async function handler(req, res) {
 
     // If code is changing, check uniqueness
     if (newCode) {
+      // v27: clients invited by email log in with mailed codes; their code
+      // column is an internal marker and must not become a password.
+      const { data: target } = await supabase.from('users').select('email').eq('id', clientId).maybeSingle();
+      if (target?.email) {
+        return res.status(409).json({ error: 'This client logs in by email, no code to change' });
+      }
+
       const { data: existing } = await supabase
         .from('users')
         .select('id')

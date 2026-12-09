@@ -126,10 +126,12 @@ const EXPECTED = {
   'notify-message.mjs': 'requireAuth',
   'coach-profile.mjs': 'requireAuth',
 };
+// v27: the two login endpoints are public on purpose (they create the session).
+const PUBLIC = ['auth-request-code.mjs', 'auth-verify-code.mjs'];
 
 test('every serverless endpoint calls a guard before doing work', () => {
   const handlers = fs.readdirSync(API_DIR).filter(f => f.endsWith('.mjs'));
-  assert.deepEqual(handlers.sort(), Object.keys(EXPECTED).sort(),
+  assert.deepEqual(handlers.filter(f => !PUBLIC.includes(f)).sort(), Object.keys(EXPECTED).sort(),
     'new endpoint without an entry in EXPECTED — add the guard, then the entry');
 
   for (const [file, guard] of Object.entries(EXPECTED)) {
@@ -203,6 +205,12 @@ test('frontend calls /api/* only through authFetch', () => {
 
   for (const f of files) {
     const src = fs.readFileSync(f, 'utf8');
+    if (f.endsWith(path.join('utils', 'loginCode.js'))) {
+      // The login helper may only reach the two public login endpoints.
+      const urls = [...src.matchAll(/'(\/api\/[^']+)'/g)].map(m => m[1]).sort();
+      assert.deepEqual(urls, ['/api/auth-request-code', '/api/auth-verify-code']);
+      continue;
+    }
     assert.doesNotMatch(src, /[^h]fetch\('\/api\//, `${f} calls /api without authFetch`);
   }
 
