@@ -137,20 +137,67 @@ test('malformed codes are rejected without touching a stored code', async () => 
 });
 
 test('mail: welcome text is the template, placeholders filled, coaching signature', () => {
-  const mail = M.composeMail('welcome', { language: 'de', firstName: 'Anna', code: '424242', to: 'anna@example.com', program: 'THE RETURN' });
+  const mail = M.composeMail('welcome', { language: 'de', firstName: 'Anna', to: 'anna@example.com', program: 'THE RETURN' });
   assert.equal(mail.subject, 'Willkommen in der Remember App');
   assert.match(mail.text, /^Hallo Anna\n/);
-  assert.match(mail.text, /424242\n\(gilt 10 Minuten\) Ist er abgelaufen, gib in der App einfach deine Mailadresse ein, dann kommt ein neuer\.\n/);
-  assert.match(mail.text, /Öffne https:\/\/\S+ auf deinem iPhone/);
+  assert.match(mail.text, /\nRemember App öffnen: https:\/\/\S+\n/);
+  assert.match(mail.text, /iPhone \(Safari\)/);
+  assert.match(mail.text, /Android \(Chrome\)/);
+  assert.match(mail.text, /etwa 3 bis 5 Minuten/);
+  assert.match(mail.text, /frühmorgens \(Montag bis Freitag\)/);
+  assert.match(mail.text, /ein bis zwei Minuten reichen/);
   assert.match(mail.text, /REMEMBER YOURSELF\n\+41 79 209 81 68 · www\.rememberyourself\.ch/);
-  assert.doesNotMatch(mail.text + mail.html, /\{Vorname\}|\{CODE\}|\{APP-LINK\}|\*\*/);
+  assert.doesNotMatch(mail.text + mail.html, /\{Vorname\}|\{CODE\}|\{APP-LINK\}|\*\*|\[\[/);
   assert.match(mail.html, /<ol[^>]*>/);
   assert.match(mail.html, /<b>REMEMBER YOURSELF<\/b>/);
-  const en = M.composeMail('welcome', { language: 'en', firstName: 'Anna', code: '424242', to: 'a@b.ch', program: 'THE RETURN' });
+  const en = M.composeMail('welcome', { language: 'en', firstName: 'Anna', to: 'a@b.ch', program: 'THE RETURN' });
   assert.equal(en.subject, 'Welcome to the Remember app');
   assert.match(en.text, /^Hi Anna\n/);
-  assert.match(en.text, /424242\nValid for 10 minutes\. If it has expired, just enter your email address in the app and a new one will arrive\.\n/);
+  assert.match(en.text, /\nOpen the Remember app: https:\/\/\S+\n/);
+  assert.match(en.text, /\n {3}- iPhone \(Safari\): tap «Share», then «Add to Home Screen»\.\n {3}- Android \(Chrome\): tap the menu «⋮», then «Add to Home screen» or «Install app»\.\n/);
+  // the two phone lines sit as a list inside step 2
+  assert.match(en.html, /<li[^>]*>Add the app to your home screen:\n<ul[^>]*>\n<li[^>]*>iPhone \(Safari\)[^<]*<\/li>\n<li[^>]*>Android \(Chrome\)[^<]*<\/li>\n<\/ul>\n<\/li>/);
 });
+
+const APP = M.appUrl();
+const BUTTON_LABEL = { de: 'Remember App öffnen', en: 'Open the Remember app' };
+
+for (const language of ['de', 'en']) {
+  for (const program of T.PROGRAMS) {
+    test(`mail: welcome ${language} / ${program} has a button to the app and no code`, () => {
+      // even if a caller still passes a code, the welcome mail must not carry it
+      const mail = M.composeMail('welcome', { language, firstName: 'Anna', code: '424242', to: 'a@b.ch', program });
+      const all = mail.subject + mail.text + mail.html;
+      assert.doesNotMatch(all, /424242|(?<![#\w])\d{6}\b/, 'no code');
+      assert.doesNotMatch(all, /\{[^}\s]*\}|\[\[|\]\]|\*\*/, 'no placeholder or markup left');
+      assert.doesNotMatch(mail.html, /letter-spacing: 6px/, 'no big code box');
+      assert.doesNotMatch(mail.text, /(code|Code)[^.\n]*(first login|ersten Login)|gilt 10 Minuten|Valid for 10 minutes/);
+      // HTML button with the app link, plain text keeps the link as text
+      const label = BUTTON_LABEL[language];
+      assert.ok(mail.html.includes(`<a href="${APP}" style="display: inline-block;`), 'button links to the app');
+      assert.ok(mail.html.includes(`>${label}</a>`), 'button label');
+      assert.ok(mail.text.includes(`${label}: ${APP}\n`), 'text link fallback');
+      assert.match(mail.text, /iPhone \(Safari\)/);
+      assert.match(mail.text, /Android \(Chrome\)/);
+    });
+  }
+}
+
+for (const language of ['de', 'en']) {
+  test(`mail: code mail ${language} is short, code big, 10 minutes, ignore hint`, () => {
+    const mail = M.composeMail('code', { language, firstName: 'Anna', code: '424242', to: 'a@b.ch' });
+    const expect = language === 'en'
+      ? { subject: 'Your Remember login code', valid: 'Valid for 10 minutes.', ignore: "If you didn't ask for this code, you can ignore this email." }
+      : { subject: 'Dein Login-Code für Remember', valid: 'Gültig für 10 Minuten.', ignore: 'Hast du diesen Code nicht angefordert, kannst du diese Mail einfach ignorieren.' };
+    assert.equal(mail.subject, expect.subject);
+    assert.ok(mail.text.includes(`\n424242\n${expect.valid}\n`));
+    assert.ok(mail.text.includes(expect.ignore));
+    assert.match(mail.html, /<span style="font-size: 26px; letter-spacing: 6px; font-weight: bold;">424242<\/span>/);
+    assert.ok(mail.text.split('\n').length <= 14, 'short');
+    assert.doesNotMatch(mail.text + mail.html, /\{[^}\s]*\}|\*\*/);
+    assert.throws(() => M.composeMail('code', { language, firstName: 'Anna', to: 'a@b.ch' }), /without a code/);
+  });
+}
 
 const EXPECTED_LINES = {
   de: {
@@ -191,12 +238,68 @@ test('mail: welcome without a valid programme is refused, code mail needs none',
   assert.doesNotMatch(code.text, /\{/);
 });
 
+test('invite: no login code is made, the welcome mail goes out without one', async () => {
+  // Stub every network call: Supabase (auth + REST) and Gmail. Any call to
+  // login_codes / auth_events would be a code being made at invite time.
+  process.env.GMAIL_SENDONLY_CLIENT_ID = 'test-id';
+  process.env.GMAIL_SENDONLY_CLIENT_SECRET = 'test-secret';
+  process.env.GMAIL_SENDONLY_REFRESH_TOKEN = 'test-refresh';
+  const calls = [];
+  const sent = [];
+  const realFetch = globalThis.fetch;
+  const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input?.url || input);
+    const method = (init.method || 'GET').toUpperCase();
+    const accept = String(new Headers(init.headers || {}).get('accept') || '');
+    calls.push(`${method} ${url}`);
+    if (url.endsWith('/auth/v1/user')) return json({ id: 'coach-auth', aud: 'authenticated', email: 'coach@example.com' });
+    if (url.includes('/auth/v1/admin/users') && method === 'POST') {
+      const body = JSON.parse(init.body);
+      return json({ id: `auth-${body.email}`, aud: 'authenticated', email: body.email });
+    }
+    if (url.includes('/rest/v1/users') && method === 'GET') {
+      if (url.includes('auth_user_id=eq.coach-auth')) return json({ id: 'coach-row', name: 'Coach', role: 'coach' });
+      return json(accept.includes('vnd.pgrst.object') ? null : []);
+    }
+    if (url.includes('/rest/v1/users') && method === 'POST') return json({ id: 'new-client' }, 201);
+    if (url.startsWith('https://oauth2.googleapis.com/token')) return json({ access_token: 'at', scope: 'https://www.googleapis.com/auth/gmail.send' });
+    if (url.startsWith('https://gmail.googleapis.com/')) { sent.push(JSON.parse(init.body).raw); return json({ id: 'm1' }); }
+    throw new Error(`unexpected fetch ${method} ${url}`);
+  };
+  try {
+    const { default: invite } = await import('../api/invite.mjs');
+    for (const language of ['en', 'de']) {
+      const res = { code: 0, body: null, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
+      await invite({ method: 'POST', headers: { authorization: 'Bearer coach-token' },
+        body: { name: 'Anna Test', email: `anna-${language}@example.com`, language, program: 'THE RETURN' } }, res);
+      assert.equal(res.code, 200, JSON.stringify(res.body));
+      assert.equal(res.body.mailSent, true);
+    }
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.ok(calls.some((c) => c.includes('/rest/v1/users')), 'stub was used');
+  assert.ok(!calls.some((c) => /login_codes|auth_events/.test(c)), `no code stored: ${calls.join(', ')}`);
+  assert.equal(sent.length, 2);
+  for (const raw of sent) {
+    const mime = Buffer.from(raw, 'base64url').toString('utf8');
+    const parts = [...mime.matchAll(/base64\r\n\r\n([A-Za-z0-9+/=\r\n]+?)\r\n--/g)].map((m) => Buffer.from(m[1].replace(/\r\n/g, ''), 'base64').toString('utf8'));
+    assert.equal(parts.length, 2, 'text + html');
+    for (const part of parts) {
+      assert.ok(part.includes(APP), 'app link');
+      assert.doesNotMatch(part, /(?<![#\w])\d{6}\b|\{CODE\}/, 'no code');
+    }
+  }
+});
+
 test('invite: programme is checked against the three values before anything is created', () => {
   const src = fs.readFileSync(path.join(import.meta.dirname, '..', 'api', 'invite.mjs'), 'utf8');
   const check = src.indexOf('if (!isProgram(program))');
   assert.ok(check > 0, 'server checks the programme');
   assert.ok(check < src.indexOf('createUser('), 'before the auth user is created');
   assert.match(src, /composeMail\('welcome', \{[^}]*program \}\)/);
+  assert.doesNotMatch(src, /issueCode|supabaseStore/, 'no code made at invite time');
   assert.match(src, /rawLanguage === 'de' \? 'de' : 'en'/, 'English is the default');
   assert.doesNotMatch(src, /insert\(\{[^}]*program/, 'programme is not stored');
   assert.deepEqual(T.PROGRAMS, ['THE RETURN', 'THE RETURN INTENSIVE', 'THE ANCHOR']);

@@ -1,9 +1,11 @@
 // Mail texts. Edit the wording here — nothing else needs to change.
 //
-// Placeholders: {Vorname} first name, {CODE} six-digit code, {APP-LINK} app URL,
-// {PROGRAMM} the reply line for the booked programme (welcome mail only).
+// Placeholders: {Vorname} first name, {CODE} six-digit code (code mail only),
+// {APP-LINK} app URL, {PROGRAMM} the reply line for the booked programme (welcome mail only).
 // Light markup, turned into HTML by mailer.mjs:
-//   blank line = new paragraph, **text** = bold, "1. " = numbered list, "- " = bullet list.
+//   blank line = new paragraph, **text** = bold, "1. " = numbered list, "- " = bullet list,
+//   "   - " (indented) = bullet list inside the numbered item above,
+//   [[button:Label|URL]] on its own = button (plain text: "Label: URL").
 // The signature is added by mailer.mjs (REMEMBER YOURSELF), not part of the text.
 
 // The three coaching programmes. The welcome mail says how Oliver answers,
@@ -25,26 +27,28 @@ export const PROGRAM_LINES = {
 
 export const isProgram = (p) => PROGRAMS.includes(p);
 
-// Source: WILLKOMMENSMAIL-ENTWURF.md v1 (09.12.2026), with Oliver's additions of 09.12. 07:43.
+// Welcome mail: no code any more (Oliver, 09.12. 09:56). The client opens the
+// app, enters the address and gets a separate code mail (LOGIN_CODE_*).
 export const WELCOME_DE = {
   subject: 'Willkommen in der Remember App',
   body: `Hallo {Vorname}
 
-Schön, dass du dabei bist. Die Remember App ist unser täglicher Faden zwischen den Sessions. Hier ist dein Code für den ersten Login:
+Schön, dass du dabei bist. Die Remember App ist unser täglicher Faden zwischen den Sessions.
 
-**{CODE}**
-(gilt 10 Minuten) Ist er abgelaufen, gib in der App einfach deine Mailadresse ein, dann kommt ein neuer.
+[[button:Remember App öffnen|{APP-LINK}]]
 
 **So startest du**
-1. Öffne {APP-LINK} auf deinem iPhone in Safari.
-2. Tippe auf «Teilen» und dann auf «Zum Home-Bildschirm». Dann hast du die App wie jede andere auf dem Handy.
-3. Gib deine Mailadresse und den Code ein. Danach bleibst du eingeloggt.
+1. Öffne den Link oben auf deinem Handy.
+2. Leg die App auf deinen Home-Bildschirm:
+   - iPhone (Safari): Tippe auf «Teilen» und dann auf «Zum Home-Bildschirm».
+   - Android (Chrome): Tippe auf das Menü «⋮» und dann auf «Zum Startbildschirm hinzufügen» oder «App installieren».
+3. Öffne die App vom Home-Bildschirm aus und gib deine Mailadresse ein. Innert weniger Sekunden bekommst du einen Login-Code per Mail. Gib ihn ein, danach bleibst du eingeloggt.
 
-**Der tägliche Check-in (etwa 5 Minuten)**
-Einmal am Tag, am besten am Morgen, nimmst du dir ein paar Minuten für dich:
+**Der tägliche Check-in (etwa 3 bis 5 Minuten)**
+Einmal am Tag, frühmorgens (Montag bis Freitag), nimmst du dir ein paar Minuten für dich:
 - Fünf Skalen von 1 bis 10: Herz, Kopf, Präsenz, Energie, Verbindung zu anderen. Nicht lange überlegen, die erste Zahl stimmt meistens.
 - Abhaken, was du gemacht hast: Meditation, Atemarbeit, Bewegung, Natur.
-- Dann erzählst du, wie es dir geht. Am liebsten per Video, ein bis drei Minuten reichen. Sprachnachricht oder Text gehen auch.
+- Dann erzählst du, wie es dir geht. Am liebsten per Video, ein bis zwei Minuten reichen. Sprachnachricht oder Text gehen auch.
 
 Was ich mir wünsche: Ehrlichkeit statt Perfektion. Ein Check-in an einem schweren Tag ist mehr wert als ein schöner Text an einem guten. Verpasst du einen Tag, machst du am nächsten einfach weiter.
 
@@ -55,26 +59,27 @@ Bis bald
 Oliver`,
 };
 
-// Source: WILLKOMMENSMAIL-EN-v2.md (09.12.2026), word for word. Default for new invitations.
+// Source: WILLKOMMENSMAIL-EN-v3.md (09.12.2026), word for word. Default for new invitations.
 export const WELCOME_EN = {
   subject: 'Welcome to the Remember app',
   body: `Hi {Vorname}
 
-Good to have you here. The Remember app is our daily thread between sessions. Here's your code for the first login:
+Good to have you here. The Remember app is our daily thread between sessions.
 
-**{CODE}**
-Valid for 10 minutes. If it has expired, just enter your email address in the app and a new one will arrive.
+[[button:Open the Remember app|{APP-LINK}]]
 
 **Getting started**
-1. Open {APP-LINK} on your iPhone in Safari.
-2. Tap «Share», then «Add to Home Screen». The app now sits on your phone like any other.
-3. Enter your email address and the code. You'll stay logged in after that.
+1. Open the link above on your phone.
+2. Add the app to your home screen:
+   - iPhone (Safari): tap «Share», then «Add to Home Screen».
+   - Android (Chrome): tap the menu «⋮», then «Add to Home screen» or «Install app».
+3. Open the app from your home screen and enter your email address. You'll receive a login code by email within a few seconds. Enter it, and you'll stay logged in after that.
 
-**Your daily check-in (about 5 minutes)**
-Once a day, ideally in the morning, take a few minutes for yourself:
+**Your daily check-in (about 3 to 5 minutes)**
+Once a day, early in the morning (Monday to Friday), take a few minutes for yourself:
 - Five scales from 1 to 10: Heart Connection, Mind Activity, Presence, Energy Level, Connection to Others. Don't think too long, the first number is usually the right one.
 - Tick what you did: Meditation, Breathwork, Exercise, Nature.
-- Then tell me how you are. Video works best, one to three minutes is enough. A voice note or text works too.
+- Then tell me how you are. Video works best, one to two minutes is enough. A voice note or text works too.
 
 What I ask of you: honesty, not perfection. A check-in on a hard day is worth more than a polished one on a good day. If you miss a day, simply pick it up the next.
 
@@ -85,31 +90,31 @@ See you soon
 Oliver`,
 };
 
-// Code for every later login (new device, after logout).
+// Code for every login (first login, new device, after logout). Short on purpose.
 export const LOGIN_CODE_DE = {
-  subject: 'Dein Code für Remember: {CODE}',
+  subject: 'Dein Login-Code für Remember',
   body: `Hallo {Vorname}
 
-Dein Code für die Remember App:
+Dein Login-Code für die Remember App:
 
 **{CODE}**
-(gilt 10 Minuten)
+Gültig für 10 Minuten.
 
-Hast du keinen Code angefordert, kannst du diese Mail einfach löschen.
+Hast du diesen Code nicht angefordert, kannst du diese Mail einfach ignorieren.
 
 Oliver`,
 };
 
 export const LOGIN_CODE_EN = {
-  subject: 'Your Remember code: {CODE}',
+  subject: 'Your Remember login code',
   body: `Hi {Vorname}
 
-Your code for the Remember App:
+Your login code for the Remember app:
 
 **{CODE}**
-(valid for 10 minutes)
+Valid for 10 minutes.
 
-If you did not ask for a code, just delete this mail.
+If you didn't ask for this code, you can ignore this email.
 
 Oliver`,
 };

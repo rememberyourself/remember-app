@@ -232,7 +232,7 @@ export default function CoachDashboard() {
                 {inviteResult.ok ? (
                   inviteResult.mailSent
                     ? <p className="text-earth-300 text-sm">Welcome mail sent to <span className="text-gold-500">{inviteResult.email}</span></p>
-                    : <p className="text-red-400 text-sm">Client created, but the welcome mail failed. They can still log in with their email: the login screen sends a new code.</p>
+                    : <p className="text-red-400 text-sm">Client created, but the welcome mail failed. They can still log in: the app sends a login code to their email.</p>
                 ) : (
                   <p className="text-red-400 text-sm">{inviteResult.message}</p>
                 )}

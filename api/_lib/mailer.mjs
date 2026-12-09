@@ -34,47 +34,86 @@ function inline(line, isCode) {
   return html;
 }
 
+const BUTTON = /^\[\[button:([^|\]]+)\|([^\]]+)\]\]$/;
+
+function buttonHtml(label, url) {
+  const href = esc(url.trim());
+  return `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin: 4px 0 20px 0;"><tr>
+<td style="border-radius: 8px; background-color: #445648;"><a href="${href}" style="display: inline-block; padding: 13px 26px; font-family: Helvetica, Arial, sans-serif; font-size: 16px; font-weight: bold; color: #ffffff; text-decoration: none; border-radius: 8px;">${esc(label.trim())}</a></td>
+</tr></table>`;
+}
+
 /** Light markup (see mailTemplates.mjs) → { text, html }. */
 export function renderBody(body, code) {
   const isCode = (t) => Boolean(code) && t === code;
-  const text = body.replace(/\*\*(.+?)\*\*/g, '$1');
+  const text = body
+    .split('\n')
+    .map((line) => {
+      const b = BUTTON.exec(line.trim());
+      return b ? `${b[1].trim()}: ${b[2].trim()}` : line;
+    })
+    .join('\n')
+    .replace(/\*\*(.+?)\*\*/g, '$1');
 
   const out = [];
   for (const block of body.split(/\n\s*\n/)) {
+    const button = BUTTON.exec(block.trim());
+    if (button) {
+      out.push(buttonHtml(button[1], button[2]));
+      continue;
+    }
     let para = [];
-    let list = null;
+    let list = null; // 'ol' | 'ul' at the top level
+    let itemOpen = false; // an <li> of the top-level list is still open
+    let nested = false; // a <ul> inside that <li> is open
     const flushPara = () => {
       if (para.length) out.push(`<p style="margin: 0 0 14px 0;">${para.join('<br>')}</p>`);
       para = [];
     };
-    const closeList = () => { if (list) { out.push(`</${list}>`); list = null; } };
+    const closeNested = () => { if (nested) { out.push('</ul>'); nested = false; } };
+    const closeItem = () => { closeNested(); if (itemOpen) { out.push('</li>'); itemOpen = false; } };
+    const closeList = () => { closeItem(); if (list) { out.push(`</${list}>`); list = null; } };
     for (const line of block.split('\n')) {
+      const sub = /^\s+-\s+(.*)$/.exec(line);
+      if (sub && itemOpen) {
+        if (!nested) { out.push('<ul style="margin: 4px 0 2px 0; padding-left: 18px;">'); nested = true; }
+        out.push(`<li style="margin: 3px 0;">${inline(sub[1], isCode)}</li>`);
+        continue;
+      }
       const ol = /^\d+\.\s+(.*)$/.exec(line);
       const ul = /^-\s+(.*)$/.exec(line);
       const want = ol ? 'ol' : ul ? 'ul' : null;
       if (want) {
         flushPara();
+        closeItem();
         if (list !== want) { closeList(); out.push(`<${want} style="margin: 0 0 14px 0; padding-left: 22px;">`); list = want; }
-        out.push(`<li style="margin: 3px 0;">${inline((ol || ul)[1], isCode)}</li>`);
+        out.push(`<li style="margin: 3px 0;">${inline((ol || ul)[1], isCode)}`);
+        itemOpen = true;
       } else {
         closeList();
-        para.push(inline(line, isCode));
+        para.push(inline(line.trim(), isCode));
       }
     }
     flushPara();
     closeList();
   }
-  const parts = out;
-  const html = `<div style="font-family: Helvetica, Arial, sans-serif; font-size: 15px; line-height: 1.5; color: #222222; max-width: 560px;">${parts.join('\n')}${SIGNATURE_HTML}</div>`;
+  const html = `<div style="font-family: Helvetica, Arial, sans-serif; font-size: 15px; line-height: 1.5; color: #222222; max-width: 560px;">${out.join('\n')}${SIGNATURE_HTML}</div>`;
   return { text: `${text}\n\n${SIGNATURE_TEXT}\n`, html };
 }
 
 /** Build the finished mail for a template kind ('welcome' | 'code').
- *  The welcome mail needs the booked programme and throws without one. */
+ *  The welcome mail needs the booked programme and throws without one; it
+ *  never carries a code. The code mail throws without a code. */
 export function composeMail(kind, { language, firstName, code, to, program }) {
   const tpl = pickTemplate(kind, language);
-  const vars = { firstName, code, appLink: appUrl() };
-  if (kind === 'welcome') vars.programLine = programLine(program, language);
+  const vars = { firstName, appLink: appUrl() };
+  if (kind === 'welcome') {
+    vars.programLine = programLine(program, language);
+    code = undefined;
+  } else {
+    if (!code) throw new Error('code mail without a code');
+    vars.code = code;
+  }
   const subject = fillTemplate(tpl.subject, vars);
   const { text, html } = renderBody(fillTemplate(tpl.body, vars), code);
   return { to, subject, text, html };

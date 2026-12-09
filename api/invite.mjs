@@ -1,11 +1,12 @@
 import crypto from 'node:crypto';
 import { requireCoach } from './_lib/auth.mjs';
-import { normalizeEmail, issueCode, supabaseStore } from './_lib/loginCodes.mjs';
+import { normalizeEmail } from './_lib/loginCodes.mjs';
 import { composeMail, sendMail, firstName } from './_lib/mailer.mjs';
 import { isProgram } from './_lib/mailTemplates.mjs';
 
 // v27: the coach invites a client by email address. The client gets a welcome
-// mail with a one-time code and logs in with address + code from then on.
+// mail with a button to the app, but no code: a code is only made when the
+// client enters the address in the app (auth-request-code, valid 10 minutes).
 // There is no password and no shared code any more.
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -72,8 +73,7 @@ export default async function handler(req, res) {
 
     let mailSent = false;
     try {
-      const code = await issueCode(supabaseStore(supabase), email);
-      await sendMail(composeMail('welcome', { language, firstName: firstName(name), code, to: email, program }));
+      await sendMail(composeMail('welcome', { language, firstName: firstName(name), to: email, program }));
       mailSent = true;
     } catch (err) {
       console.error('Welcome mail failed:', err.message);

@@ -153,7 +153,7 @@ export default function Login() {
                   className={inputClass}
                   autoFocus
                 />
-                <p className="text-earth-600 text-xs text-center mt-2">We send you a code to log in.</p>
+                <p className="text-earth-600 text-xs text-center mt-2">We'll email you a login code.</p>
               </div>
 
               {error && (
