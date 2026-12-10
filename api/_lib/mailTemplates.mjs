@@ -37,6 +37,8 @@ Schön, dass du dabei bist. Die Remember App ist unser täglicher Faden zwischen
 
 [[button:Remember App öffnen|{APP-LINK}]]
 
+Kein Download nötig: Die App ist nicht im App Store, sie läuft direkt über diesen Link.
+
 **So startest du**
 1. Öffne den Link oben auf deinem Handy.
 2. Leg die App auf deinen Home-Bildschirm:
@@ -67,6 +69,8 @@ export const WELCOME_EN = {
 Good to have you here. The Remember app is our daily thread between sessions.
 
 [[button:Open the Remember app|{APP-LINK}]]
+
+No download needed: the app isn't in the App Store, it runs straight from this link.
 
 **Getting started**
 1. Open the link above on your phone.
